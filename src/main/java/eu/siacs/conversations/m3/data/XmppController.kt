@@ -425,7 +425,7 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         }
         val account = Account(jid.asBareJid(), password)
         account.port = port ?: 5222
-        account.hostname = hostname?.takeIf { it.isNotBlank() }
+        account.setHostname(hostname?.takeIf { it.isNotBlank() })
         account.setOption(Account.OPTION_REGISTER, register)
         service.createAccount(account)
         bridge.invalidate()

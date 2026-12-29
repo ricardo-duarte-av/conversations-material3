@@ -2,6 +2,8 @@ config:
   validation: false
 
 complexity:
+  ComplexCondition:
+    active: false
   LongMethod:
     active: false
   LongParameterList:
@@ -26,6 +28,8 @@ naming:
     active: false
 
 style:
+  StringShouldBeRawString:
+    active: false
   MagicNumber:
     active: false
   MaxLineLength:
