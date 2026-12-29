@@ -1,0 +1,427 @@
+package eu.siacs.conversations.m3.data
+
+import android.content.Context
+import android.text.format.DateFormat
+import eu.siacs.conversations.R
+import eu.siacs.conversations.crypto.axolotl.FingerprintStatus
+import eu.siacs.conversations.entities.Account
+import eu.siacs.conversations.entities.Contact
+import eu.siacs.conversations.entities.Conversation
+import eu.siacs.conversations.entities.Conversational
+import eu.siacs.conversations.entities.Message
+import eu.siacs.conversations.entities.Transferable
+import eu.siacs.conversations.m3.model.AccountItem
+import eu.siacs.conversations.m3.model.Attachment
+import eu.siacs.conversations.m3.model.AvatarKey
+import eu.siacs.conversations.m3.model.ChatHeader
+import eu.siacs.conversations.m3.model.ChatSummary
+import eu.siacs.conversations.m3.model.ContactItem
+import eu.siacs.conversations.m3.model.ContactProfile
+import eu.siacs.conversations.m3.model.Delivery
+import eu.siacs.conversations.m3.model.Encryption
+import eu.siacs.conversations.m3.model.Fingerprint
+import eu.siacs.conversations.m3.model.MessageItem
+import eu.siacs.conversations.m3.model.MessageKind
+import eu.siacs.conversations.m3.model.Presence
+import eu.siacs.conversations.m3.model.Reaction
+import eu.siacs.conversations.services.XmppConnectionService
+import eu.siacs.conversations.utils.CryptoHelper
+import eu.siacs.conversations.utils.MessageUtils
+import eu.siacs.conversations.utils.UIHelper
+import eu.siacs.conversations.xmpp.manager.ChatStateManager
+import im.conversations.android.xmpp.model.state.Composing
+import java.util.Calendar
+import java.util.Date
+
+private typealias Availability = im.conversations.android.xmpp.model.stanza.Presence.Availability
+
+object Mappers {
+
+    fun presenceOf(availability: Availability?): Presence =
+        when (availability) {
+            Availability.CHAT, Availability.ONLINE -> Presence.ONLINE
+            Availability.AWAY, Availability.XA -> Presence.AWAY
+            Availability.DND -> Presence.BUSY
+            Availability.OFFLINE -> Presence.OFFLINE
+            null -> Presence.NONE
+        }
+
+    fun deliveryOf(message: Message?): Delivery {
+        if (message == null || message.status == Message.STATUS_RECEIVED) return Delivery.NONE
+        return when (message.status) {
+            Message.STATUS_UNSEND, Message.STATUS_WAITING, Message.STATUS_OFFERED -> Delivery.PENDING
+            Message.STATUS_SEND -> Delivery.SENT
+            Message.STATUS_SEND_RECEIVED -> Delivery.RECEIVED
+            Message.STATUS_SEND_DISPLAYED -> Delivery.READ
+            Message.STATUS_SEND_FAILED -> Delivery.FAILED
+            else -> Delivery.NONE
+        }
+    }
+
+    private fun isTyping(conversation: Conversation): Boolean =
+        try {
+            if (conversation.mode == Conversational.MODE_SINGLE) {
+                conversation.account.xmppConnection
+                    .getManager(ChatStateManager::class.java)
+                    .getIncoming(conversation.address) == Composing::class.java
+            } else {
+                false
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
+
+    fun chatSummary(context: Context, conversation: Conversation, showAccount: Boolean): ChatSummary {
+        val latest: Message? = conversation.latestMessage
+        val draft = conversation.draft?.message()
+        val previewText: String
+        val previewIsStatus: Boolean
+        if (!draft.isNullOrBlank()) {
+            previewText = draft
+            previewIsStatus = false
+        } else if (latest != null) {
+            val pair = UIHelper.getMessagePreview(context, latest)
+            previewText = pair.first.toString()
+            previewIsStatus = pair.second == true
+        } else {
+            previewText = ""
+            previewIsStatus = false
+        }
+        val timestamp = latest?.timeSent ?: conversation.created
+        val isGroup = conversation.mode == Conversational.MODE_MULTI
+        return ChatSummary(
+            uuid = conversation.uuid,
+            title = conversation.name.toString(),
+            preview = previewText,
+            previewIsStatus = previewIsStatus,
+            outgoing = latest != null && latest.status != Message.STATUS_RECEIVED,
+            timestamp = timestamp,
+            timeLabel = UIHelper.readableTimeDifference(context, timestamp),
+            unread = conversation.unreadCount(),
+            isGroup = isGroup,
+            muted = conversation.isMuted,
+            pinned = conversation.isPinnedOnTop,
+            typing = isTyping(conversation),
+            hasDraft = !draft.isNullOrBlank(),
+            delivery = deliveryOf(latest),
+            avatar = AvatarKey.OfConversation(conversation.uuid),
+            avatarColor = conversation.avatarBackgroundColor,
+            accountLabel = if (showAccount) conversation.account.jid.asBareJid().toString() else null,
+            presence = if (isGroup) Presence.NONE else presenceOf(conversation.contact.shownStatus),
+        )
+    }
+
+    fun chatList(context: Context, service: XmppConnectionService): List<ChatSummary> {
+        val list = ArrayList<Conversation>()
+        service.populateWithOrderedConversations(list)
+        val showAccount = service.accounts.count { it.isEnabled } > 1
+        return list.map { chatSummary(context, it, showAccount) }
+    }
+
+    fun chatHeader(context: Context, conversation: Conversation): ChatHeader {
+        val isGroup = conversation.mode == Conversational.MODE_MULTI
+        val subtitle: String? =
+            if (isGroup) {
+                val users = conversation.mucOptions.users.size + 1
+                context.resources.getQuantityString(R.plurals.x_participants, users, users)
+            } else if (isTyping(conversation)) {
+                context.getString(R.string.contact_is_typing, conversation.name)
+            } else {
+                conversation.address.asBareJid().toString()
+            }
+        val encryption =
+            when (conversation.nextEncryption) {
+                Message.ENCRYPTION_AXOLOTL -> Encryption.OMEMO
+                Message.ENCRYPTION_PGP, Message.ENCRYPTION_DECRYPTED -> Encryption.PGP
+                else -> Encryption.NONE
+            }
+        return ChatHeader(
+            uuid = conversation.uuid,
+            title = conversation.name.toString(),
+            subtitle = subtitle,
+            isGroup = isGroup,
+            avatar = AvatarKey.OfConversation(conversation.uuid),
+            avatarColor = conversation.avatarBackgroundColor,
+            encryption = encryption,
+            canCall = !isGroup,
+            muted = conversation.isMuted,
+            pinned = conversation.isPinnedOnTop,
+            draft = conversation.draft?.message().orEmpty(),
+            typing = isTyping(conversation),
+            accountJid = conversation.account.jid.asBareJid().toString(),
+            address = conversation.address.asBareJid().toString(),
+            blocked = conversation.isBlocked,
+        )
+    }
+
+    private fun kindOf(message: Message): MessageKind {
+        val transferable = message.transferable
+        val encryption = message.encryption
+        if (message.type == Message.TYPE_STATUS) return MessageKind.STATUS
+        if (message.type == Message.TYPE_RTP_SESSION) return MessageKind.CALL
+        val unInitiated = MessageUtils.unInitiatedButKnownSize(message)
+        if (unInitiated || message.isDeleted ||
+            (transferable != null && transferable.status != Transferable.STATUS_UPLOADING)
+        ) {
+            return if (unInitiated ||
+                transferable?.status == Transferable.STATUS_OFFER ||
+                transferable?.status == Transferable.STATUS_OFFER_CHECK_FILESIZE
+            ) {
+                MessageKind.DOWNLOAD
+            } else {
+                MessageKind.INFO
+            }
+        }
+        if (message.isFileOrImage &&
+            encryption != Message.ENCRYPTION_PGP &&
+            encryption != Message.ENCRYPTION_DECRYPTION_FAILED
+        ) {
+            val params = message.fileParams
+            val mime = message.mimeType.orEmpty()
+            return when {
+                params.width > 0 && params.height > 0 ->
+                    if (mime.startsWith("video/")) MessageKind.VIDEO else MessageKind.IMAGE
+                params.runtime > 0 -> MessageKind.AUDIO
+                else -> MessageKind.FILE
+            }
+        }
+        if (encryption == Message.ENCRYPTION_PGP ||
+            encryption == Message.ENCRYPTION_DECRYPTION_FAILED ||
+            encryption == Message.ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE ||
+            encryption == Message.ENCRYPTION_AXOLOTL_FAILED
+        ) {
+            return MessageKind.INFO
+        }
+        return when {
+            message.isGeoUri -> MessageKind.LOCATION
+            message.bodyIsOnlyEmojis() && message.type != Message.TYPE_PRIVATE -> MessageKind.EMOJI
+            message.treatAsDownloadable() -> MessageKind.DOWNLOAD
+            else -> MessageKind.TEXT
+        }
+    }
+
+    private fun bodyOf(context: Context, message: Message, kind: MessageKind): String =
+        when (kind) {
+            MessageKind.INFO ->
+                when (message.encryption) {
+                    Message.ENCRYPTION_PGP -> context.getString(R.string.pgp_message)
+                    Message.ENCRYPTION_DECRYPTION_FAILED -> context.getString(R.string.decryption_failed)
+                    Message.ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE ->
+                        context.getString(R.string.not_encrypted_for_this_device)
+                    Message.ENCRYPTION_AXOLOTL_FAILED -> context.getString(R.string.omemo_decryption_failed)
+                    else -> UIHelper.getMessagePreview(context, message).first.toString()
+                }
+            MessageKind.DOWNLOAD ->
+                context.getString(
+                    R.string.download_x_file,
+                    UIHelper.getFileDescriptionString(context, message),
+                )
+            MessageKind.CALL, MessageKind.STATUS ->
+                UIHelper.getMessagePreview(context, message).first.toString()
+            MessageKind.EMOJI -> message.body.trim()
+            else -> message.body.orEmpty()
+        }
+
+    private fun attachmentOf(service: XmppConnectionService, message: Message, kind: MessageKind): Attachment? {
+        if (kind !in setOf(MessageKind.IMAGE, MessageKind.VIDEO, MessageKind.AUDIO, MessageKind.FILE, MessageKind.DOWNLOAD)) {
+            return null
+        }
+        val params = message.fileParams
+        val file = if (kind == MessageKind.DOWNLOAD) null else service.fileBackend.getFile(message)
+        return Attachment(
+            path = file?.absolutePath,
+            mime = message.mimeType,
+            width = params.width,
+            height = params.height,
+            sizeLabel = params.size?.let { UIHelper.filesizeToString(it) },
+            durationMs = params.runtime,
+            name = file?.name,
+        )
+    }
+
+    private fun verified(message: Message): Boolean {
+        if (message.encryption != Message.ENCRYPTION_AXOLOTL) return false
+        val fingerprint = message.fingerprint ?: return false
+        val status: FingerprintStatus? =
+            message.conversation.account.axolotlService.getFingerprintTrust(fingerprint)
+        return status?.isVerified == true
+    }
+
+    fun messageItem(context: Context, service: XmppConnectionService, message: Message): MessageItem {
+        val kind = kindOf(message)
+        val isGroup = message.conversation.mode == Conversational.MODE_MULTI
+        val outgoing = message.status != Message.STATUS_RECEIVED
+        val sender = if (isGroup && !outgoing) UIHelper.getMessageDisplayName(message) else null
+        val aggregated = message.aggregatedReactions
+        val reactions =
+            aggregated.reactions.map { entry ->
+                Reaction(entry.key, entry.value, aggregated.ourReactions.contains(entry.key))
+            }
+        val transferable = message.transferable
+        val progress =
+            if (transferable != null &&
+                (transferable.status == Transferable.STATUS_DOWNLOADING || transferable.status == Transferable.STATUS_UPLOADING)
+            ) {
+                transferable.progress
+            } else {
+                null
+            }
+        return MessageItem(
+            uuid = message.uuid,
+            kind = kind,
+            outgoing = outgoing,
+            body = bodyOf(context, message, kind),
+            sender = sender,
+            senderColor = message.avatarBackgroundColor,
+            senderAvatar =
+                if (isGroup && !outgoing) {
+                    AvatarKey.OfMessageSender(message.conversationUuid, message.uuid)
+                } else {
+                    null
+                },
+            timestamp = message.timeSent,
+            timeLabel = DateFormat.getTimeFormat(context).format(Date(message.timeSent)),
+            delivery = deliveryOf(message),
+            encrypted = message.encryption != Message.ENCRYPTION_NONE,
+            verified = verified(message),
+            edited = message.edited(),
+            attachment = attachmentOf(service, message, kind),
+            progress = progress,
+            reactions = reactions,
+            error = if (message.status == Message.STATUS_SEND_FAILED) message.errorMessage else null,
+            correctable = outgoing && message.isEditable,
+        )
+    }
+
+    /** Messages of a conversation, oldest first. */
+    fun messages(context: Context, service: XmppConnectionService, conversation: Conversation): List<MessageItem> {
+        val messages = ArrayList<Message>()
+        conversation.populateWithMessages(messages)
+        return messages.mapNotNull { message ->
+            try {
+                messageItem(context, service, message)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+    }
+
+    fun isSameDay(a: Long, b: Long): Boolean {
+        val ca = Calendar.getInstance().apply { timeInMillis = a }
+        val cb = Calendar.getInstance().apply { timeInMillis = b }
+        return ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR) &&
+            ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR)
+    }
+
+    fun accountItem(context: Context, account: Account): AccountItem {
+        val status = account.status
+        return AccountItem(
+            uuid = account.uuid,
+            jid = account.jid.asBareJid().toString(),
+            displayName = account.displayName ?: account.jid.local ?: account.jid.toString(),
+            statusLabel = context.getString(status.readableId),
+            online = status == Account.State.ONLINE,
+            error = status.isError,
+            enabled = account.isEnabled,
+            avatar = AvatarKey.OfAccount(account.uuid),
+            avatarColor = account.avatarBackgroundColor,
+        )
+    }
+
+    fun contactItem(contact: Contact): ContactItem =
+        ContactItem(
+            accountUuid = contact.account.uuid,
+            address = contact.address.asBareJid().toString(),
+            name = contact.displayName,
+            subtitle = contact.address.asBareJid().toString(),
+            isGroup = false,
+            presence = presenceOf(contact.shownStatus),
+            avatar = AvatarKey.OfContact(contact.account.uuid, contact.address.asBareJid().toString()),
+            avatarColor = contact.avatarBackgroundColor,
+            groups = contact.groups.toList(),
+        )
+
+    fun contacts(service: XmppConnectionService): List<ContactItem> =
+        service.accounts
+            .filter { it.isEnabled }
+            .flatMap { account -> account.roster.contacts.filter { it.showInRoster() && !it.isSelf } }
+            .map { contactItem(it) }
+            .sortedBy { it.name.lowercase() }
+
+    fun fingerprints(contact: Contact): List<Fingerprint> {
+        val axolotl = contact.account.axolotlService ?: return emptyList()
+        return axolotl.findSessionsForContact(contact)
+            .filter { !it.trust.isCompromised }
+            .map { session ->
+                Fingerprint(
+                    value = CryptoHelper.prettifyFingerprint(session.fingerprint.substring(2)),
+                    trusted = session.trust.isTrusted,
+                    verified = session.trust.isVerified,
+                    active = session.trust.isActive,
+                )
+            }
+    }
+
+    fun contactProfile(context: Context, service: XmppConnectionService, contact: Contact): ContactProfile {
+        val conversation = service.find(contact)
+        return ContactProfile(
+            accountUuid = contact.account.uuid,
+            address = contact.address.asBareJid().toString(),
+            name = contact.displayName,
+            statusMessage = contact.presences.firstNotNullOfOrNull { it.status },
+            presence = presenceOf(contact.shownStatus),
+            lastSeen = null,
+            avatar = AvatarKey.OfContact(contact.account.uuid, contact.address.asBareJid().toString()),
+            avatarColor = contact.avatarBackgroundColor,
+            inRoster = contact.showInRoster(),
+            blocked = contact.isBlocked,
+            groups = contact.groups.toList(),
+            fingerprints = fingerprints(contact),
+            conversationUuid = conversation?.uuid,
+            isGroup = false,
+        )
+    }
+
+    fun groupProfile(context: Context, conversation: Conversation): ContactProfile {
+        val users = conversation.mucOptions.users
+        val members =
+            users.map { user ->
+                ContactItem(
+                    accountUuid = conversation.account.uuid,
+                    address = (user.realJid ?: user.fullJid)?.toString().orEmpty(),
+                    name = user.displayName?.toString().orEmpty(),
+                    subtitle = context.getString(roleLabel(user.role)),
+                    isGroup = false,
+                    presence = Presence.NONE,
+                    avatar = null,
+                    avatarColor = user.avatarBackgroundColor,
+                )
+            }.sortedBy { it.name.lowercase() }
+        return ContactProfile(
+            accountUuid = conversation.account.uuid,
+            address = conversation.address.asBareJid().toString(),
+            name = conversation.name.toString(),
+            statusMessage = null,
+            presence = Presence.NONE,
+            lastSeen = null,
+            avatar = AvatarKey.OfConversation(conversation.uuid),
+            avatarColor = conversation.avatarBackgroundColor,
+            inRoster = true,
+            blocked = conversation.isBlocked,
+            groups = emptyList(),
+            fingerprints = emptyList(),
+            conversationUuid = conversation.uuid,
+            isGroup = true,
+            members = members,
+            subject = conversation.mucOptions.subject,
+        )
+    }
+
+    private fun roleLabel(role: Any?): Int =
+        when (role?.toString()?.lowercase()) {
+            "moderator" -> R.string.moderator
+            "participant" -> R.string.participant
+            "visitor" -> R.string.visitor
+            else -> R.string.participant
+        }
+}

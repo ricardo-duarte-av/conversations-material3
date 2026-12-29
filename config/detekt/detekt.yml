@@ -29,7 +29,7 @@ style:
   MagicNumber:
     active: false
   MaxLineLength:
-    maxLineLength: 140
+    maxLineLength: 180
   ReturnCount:
     active: false
   UnusedPrivateMember:

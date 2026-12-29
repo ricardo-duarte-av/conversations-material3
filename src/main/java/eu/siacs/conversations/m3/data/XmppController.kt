@@ -1,0 +1,491 @@
+package eu.siacs.conversations.m3.data
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.MoreExecutors
+import eu.siacs.conversations.Config
+import eu.siacs.conversations.R
+import eu.siacs.conversations.crypto.axolotl.FingerprintStatus
+import eu.siacs.conversations.entities.Account
+import eu.siacs.conversations.entities.Contact
+import eu.siacs.conversations.entities.Conversation
+import eu.siacs.conversations.entities.Conversational
+import eu.siacs.conversations.entities.Message
+import eu.siacs.conversations.entities.Transferable
+import eu.siacs.conversations.entities.TransferablePlaceholder
+import eu.siacs.conversations.m3.JavaInterop
+import eu.siacs.conversations.m3.MainActivity
+import eu.siacs.conversations.m3.model.Encryption
+import eu.siacs.conversations.persistance.DatabaseBackend
+import eu.siacs.conversations.persistance.FileBackend
+import eu.siacs.conversations.services.CallIntegrationConnectionService
+import eu.siacs.conversations.services.XmppConnectionService
+import eu.siacs.conversations.ui.BlockContactDialog
+import eu.siacs.conversations.ui.ConferenceDetailsActivity
+import eu.siacs.conversations.ui.EditAccountActivity
+import eu.siacs.conversations.ui.MediaBrowserActivity
+import eu.siacs.conversations.ui.RtpSessionActivity
+import eu.siacs.conversations.ui.SearchActivity
+import eu.siacs.conversations.ui.TrustKeysActivity
+import eu.siacs.conversations.ui.XmppActivity
+import eu.siacs.conversations.ui.util.PresenceSelector
+import eu.siacs.conversations.ui.util.ViewUtil
+import eu.siacs.conversations.utils.GeoHelper
+import eu.siacs.conversations.utils.MessageUtils
+import eu.siacs.conversations.utils.Resolver
+import eu.siacs.conversations.xmpp.Jid
+import eu.siacs.conversations.xmpp.jingle.RtpCapability
+import eu.siacs.conversations.xmpp.manager.JingleManager
+import java.time.Instant
+
+/** Performs user actions against the XMPP backend on behalf of the Compose UI. */
+class XmppController(private val activity: MainActivity, private val bridge: XmppBridge) {
+
+    private val service: XmppConnectionService?
+        get() = bridge.service.value
+
+    fun conversation(uuid: String): Conversation? = service?.findConversationByUuid(uuid)
+
+    fun account(uuid: String): Account? = service?.accounts?.firstOrNull { it.uuid == uuid }
+
+    fun contact(accountUuid: String, address: String): Contact? =
+        try {
+            account(accountUuid)?.roster?.getContact(Jid.of(address))
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+    private fun toast(res: Int) = bridge.toast(activity.getString(res))
+
+    // ---- chat --------------------------------------------------------------------------------
+
+    /** Sends [text]; returns true if the composer should be cleared. */
+    fun sendText(uuid: String, text: String): Boolean {
+        val service = service ?: return false
+        val conversation = conversation(uuid) ?: return false
+        val body = text.trim()
+        if (body.isEmpty()) return false
+        if (conversation.nextEncryption == Message.ENCRYPTION_PGP) {
+            toast(R.string.pgp_message)
+            return false
+        }
+        if (conversation.nextEncryption == Message.ENCRYPTION_AXOLOTL && launchTrustIfNeeded(conversation)) {
+            return false
+        }
+        val correcting = conversation.correctingMessage
+        val message: Message
+        if (correcting == null) {
+            message = Message(conversation, body, conversation.nextEncryption)
+            Message.configurePrivateMessage(message)
+        } else {
+            message = correcting
+            val messageUuid = message.uuid
+            message.putEdited(Message.BodyVersion(body, conversation.nextEncryption, null))
+            DatabaseBackend.getInstance(activity).updateMessage(message, messageUuid)
+        }
+        service.sendMessage(message)
+        conversation.setCorrectingMessage(null)
+        saveDraft(uuid, "")
+        bridge.invalidate()
+        return true
+    }
+
+    private fun launchTrustIfNeeded(conversation: Conversation): Boolean {
+        val axolotl = conversation.account.axolotlService
+        val targets = axolotl.getCryptoTargets(conversation)
+        val hasUnaccepted = !conversation.acceptedCryptoTargets.containsAll(targets)
+        val undecidedOwn = axolotl.getKeysWithTrust(FingerprintStatus.createActiveUndecided()).isNotEmpty()
+        val undecidedContacts =
+            axolotl.getKeysWithTrust(FingerprintStatus.createActiveUndecided(), targets).isNotEmpty()
+        val pending = axolotl.findDevicesWithoutSession(conversation).isNotEmpty()
+        val noTrusted = axolotl.anyTargetHasNoTrustedKeys(targets)
+        val downloading = axolotl.hasPendingKeyFetches(targets)
+        if (undecidedOwn || undecidedContacts || pending || noTrusted || hasUnaccepted || downloading) {
+            axolotl.createSessionsIfNeeded(conversation)
+            val intent = Intent(activity, TrustKeysActivity::class.java)
+            intent.putExtra("contacts", targets.map { it.toString() }.toTypedArray())
+            intent.putExtra(XmppActivity.EXTRA_ACCOUNT, conversation.account.jid.asBareJid().toString())
+            intent.putExtra("conversation", conversation.uuid)
+            activity.startActivity(intent)
+            return true
+        }
+        return false
+    }
+
+    fun saveDraft(uuid: String, text: String) {
+        val conversation = conversation(uuid) ?: return
+        if (conversation.setNextMessage(text)) {
+            service?.updateConversation(conversation)
+        }
+    }
+
+    fun startCorrection(uuid: String, messageUuid: String): String? {
+        val conversation = conversation(uuid) ?: return null
+        val message = conversation.findMessageWithUuid(messageUuid) ?: return null
+        conversation.setCorrectingMessage(message)
+        return message.body
+    }
+
+    fun cancelCorrection(uuid: String) {
+        conversation(uuid)?.setCorrectingMessage(null)
+    }
+
+    fun markRead(uuid: String, lastMessageUuid: String?) {
+        val conversation = conversation(uuid) ?: return
+        if (lastMessageUuid != null) service?.sendReadMarker(conversation, lastMessageUuid)
+    }
+
+    fun loadMore(uuid: String, before: Long) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        service.loadMoreMessages(
+            conversation,
+            before,
+            object : XmppConnectionService.OnMoreMessagesLoaded {
+                override fun onMoreMessagesLoaded(count: Int, conversation: Conversation) {
+                    activity.runOnUiThread { bridge.invalidate() }
+                }
+
+                override fun informUser(r: Int) {
+                    activity.runOnUiThread { toast(r) }
+                }
+            },
+        )
+    }
+
+    fun archive(uuid: String) {
+        val conversation = conversation(uuid) ?: return
+        service?.archiveConversation(conversation)
+        bridge.invalidate()
+    }
+
+    fun togglePinned(uuid: String) {
+        val conversation = conversation(uuid) ?: return
+        conversation.setPinnedOnTop(!conversation.isPinnedOnTop)
+        service?.updateConversation(conversation)
+        bridge.invalidate()
+    }
+
+    /** Mutes for [seconds] (or forever if < 0); 0 unmutes. */
+    fun mute(uuid: String, seconds: Long) {
+        val conversation = conversation(uuid) ?: return
+        val till =
+            when {
+                seconds == 0L -> Instant.EPOCH
+                seconds < 0 -> Instant.MAX
+                else -> Instant.now().plusSeconds(seconds)
+            }
+        conversation.setMutedTill(till)
+        service?.updateConversation(conversation)
+        bridge.invalidate()
+    }
+
+    fun setEncryption(uuid: String, encryption: Encryption) {
+        val conversation = conversation(uuid) ?: return
+        val value =
+            when (encryption) {
+                Encryption.OMEMO -> Message.ENCRYPTION_AXOLOTL
+                Encryption.PGP -> Message.ENCRYPTION_PGP
+                Encryption.NONE -> Message.ENCRYPTION_NONE
+            }
+        if (conversation.setNextEncryption(value)) {
+            service?.updateConversation(conversation)
+        }
+        bridge.invalidate()
+    }
+
+    fun clearHistory(uuid: String) {
+        val conversation = conversation(uuid) ?: return
+        service?.clearConversationHistory(conversation)
+        bridge.invalidate()
+    }
+
+    fun toggleReaction(uuid: String, messageUuid: String, emoji: String) {
+        val conversation = conversation(uuid) ?: return
+        val message = conversation.findMessageWithUuid(messageUuid) ?: return
+        val current = message.aggregatedReactions.ourReactions.toMutableSet()
+        if (!current.add(emoji)) current.remove(emoji)
+        activity.sendReactions(message, current)
+    }
+
+    fun resend(uuid: String, messageUuid: String) {
+        val conversation = conversation(uuid) ?: return
+        val message = conversation.findMessageWithUuid(messageUuid) ?: return
+        service?.resendFailedMessages(message, false)
+    }
+
+    fun download(uuid: String, messageUuid: String) {
+        val service = service ?: return
+        val message = conversation(uuid)?.findMessageWithUuid(messageUuid) ?: return
+        val transferable = message.transferable
+        if (transferable != null) {
+            if (transferable is TransferablePlaceholder && message.hasFileOnRemoteHost()) {
+                service.httpConnectionManager.createNewDownloadConnection(message, true)
+            } else if (!transferable.start()) {
+                toast(R.string.not_connected_try_again)
+            }
+        } else if (message.treatAsDownloadable() || message.hasFileOnRemoteHost() ||
+            MessageUtils.unInitiatedButKnownSize(message)
+        ) {
+            service.httpConnectionManager.createNewDownloadConnection(message, true)
+        }
+    }
+
+    fun cancelTransfer(uuid: String, messageUuid: String) {
+        val message = conversation(uuid)?.findMessageWithUuid(messageUuid) ?: return
+        val transferable: Transferable? = message.transferable
+        if (transferable != null) {
+            transferable.cancel()
+        } else if (message.status != Message.STATUS_RECEIVED) {
+            service?.markMessage(message, Message.STATUS_SEND_FAILED, Message.ERROR_MESSAGE_CANCELLED)
+        }
+    }
+
+    fun open(uuid: String, messageUuid: String) {
+        val service = service ?: return
+        val message = conversation(uuid)?.findMessageWithUuid(messageUuid) ?: return
+        val file = service.fileBackend.getFile(message)
+        ViewUtil.view(activity, file, message.uuid)
+    }
+
+    fun attach(uuid: String, uris: List<Uri>, asImage: Boolean) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        for (uri in uris) {
+            val type = activity.contentResolver.getType(uri)
+            val future =
+                if (asImage && type?.startsWith("image/") == true) {
+                    service.attachImageToConversation(conversation, uri, type)
+                } else {
+                    service.attachFileToConversation(conversation, uri, type)
+                }
+            Futures.addCallback(
+                future,
+                object : FutureCallback<Void?> {
+                    override fun onSuccess(result: Void?) {
+                        activity.runOnUiThread { bridge.invalidate() }
+                    }
+
+                    override fun onFailure(t: Throwable) {
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, t.message ?: activity.getString(R.string.error), Toast.LENGTH_LONG)
+                                .show()
+                        }
+                    }
+                },
+                MoreExecutors.directExecutor(),
+            )
+        }
+        bridge.invalidate()
+    }
+
+    /** Tells the notification service which chat is on screen, to suppress its notifications. */
+    fun setOpenConversation(uuid: String?) {
+        val service = service ?: return
+        service.notificationService.setOpenConversation(uuid?.let { conversation(it) })
+        if (uuid != null) conversation(uuid)?.let { service.notificationService.clear(it) }
+    }
+
+    fun newPhotoFile(): java.io.File = FileBackend.Cache(activity).takePicture()
+
+    fun uriForFile(file: java.io.File): Uri = FileBackend.getUriForFile(activity, file)
+
+    fun openLocation(uuid: String, messageUuid: String) {
+        val message = conversation(uuid)?.findMessageWithUuid(messageUuid) ?: return
+        try {
+            activity.startActivity(GeoHelper.showLocationIntent(activity, message))
+        } catch (_: RuntimeException) {
+            toast(R.string.no_application_found_to_display_location)
+        }
+    }
+
+    // ---- calls ---------------------------------------------------------------------------------
+
+    fun call(uuid: String, video: Boolean) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        if (conversation.mode != Conversational.MODE_SINGLE) return
+        val permissions =
+            if (video) {
+                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+            } else {
+                arrayOf(Manifest.permission.RECORD_AUDIO)
+            }
+        activity.withPermissions(permissions) { placeCall(service, conversation, video) }
+    }
+
+    private fun placeCall(service: XmppConnectionService, conversation: Conversation, video: Boolean) {
+        if (JingleManager.isBusy(service.accounts)) {
+            toast(R.string.only_one_call_at_a_time)
+            return
+        }
+        val account = conversation.account
+        if (account.setOption(Account.OPTION_SOFT_DISABLED, false)) {
+            service.updateAccount(account)
+        }
+        val action = if (video) RtpSessionActivity.ACTION_MAKE_VIDEO_CALL else RtpSessionActivity.ACTION_MAKE_VOICE_CALL
+        val contact = conversation.contact
+        if (Config.USE_JINGLE_MESSAGE_INIT && RtpCapability.jmiSupport(contact)) {
+            CallIntegrationConnectionService.placeCall(
+                service,
+                account,
+                contact.address.asBareJid(),
+                RtpSessionActivity.actionToMedia(action),
+            )
+        } else {
+            val capability = if (video) RtpCapability.Capability.VIDEO else RtpCapability.Capability.AUDIO
+            PresenceSelector.selectFullJidForDirectRtpConnection(activity, contact, capability) { fullJid ->
+                CallIntegrationConnectionService.placeCall(service, account, fullJid, RtpSessionActivity.actionToMedia(action))
+            }
+        }
+    }
+
+    // ---- contacts & conversations --------------------------------------------------------------
+
+    fun startChat(accountUuid: String, address: String): String? {
+        val service = service ?: return null
+        val account = account(accountUuid) ?: return null
+        val jid =
+            try {
+                Jid.ofUserInput(address)
+            } catch (_: IllegalArgumentException) {
+                toast(R.string.invalid_jid)
+                return null
+            }
+        return service.findOrCreateConversation(account, jid, false, true).uuid
+    }
+
+    /** Adds [address] to the roster of [accountUuid]; returns the conversation uuid. */
+    fun addContact(accountUuid: String, address: String): String? {
+        val service = service ?: return null
+        val account = account(accountUuid) ?: return null
+        val jid =
+            try {
+                Jid.ofUserInput(address.trim())
+            } catch (_: IllegalArgumentException) {
+                toast(R.string.invalid_jid)
+                return null
+            }
+        val contact = account.roster.getContact(jid)
+        if (!contact.showInRoster() && !contact.isSelf) {
+            service.createContact(contact)
+        }
+        return service.findOrCreateConversation(account, jid, false, true).uuid
+    }
+
+    fun joinChannel(accountUuid: String, address: String): String? {
+        val service = service ?: return null
+        val account = account(accountUuid) ?: return null
+        val jid =
+            try {
+                Jid.ofUserInput(address.trim())
+            } catch (_: IllegalArgumentException) {
+                toast(R.string.invalid_jid)
+                return null
+            }
+        return JavaInterop.joinChannel(service, account, jid).uuid
+    }
+
+    fun toggleBlock(accountUuid: String, address: String) {
+        val contact = contact(accountUuid, address) ?: return
+        BlockContactDialog.show(activity, contact)
+    }
+
+    fun deleteContact(accountUuid: String, address: String) {
+        val contact = contact(accountUuid, address) ?: return
+        service?.deleteContactOnServer(contact)
+        bridge.invalidate()
+    }
+
+    // ---- accounts ------------------------------------------------------------------------------
+
+    sealed interface LoginResult {
+        data class Started(val accountUuid: String) : LoginResult
+
+        data class InvalidAddress(val message: String) : LoginResult
+
+        data class Failed(val message: String) : LoginResult
+    }
+
+    fun login(address: String, password: String, register: Boolean, hostname: String?, port: Int?): LoginResult {
+        val service = service ?: return LoginResult.Failed(activity.getString(R.string.not_connected_try_again))
+        val jid =
+            try {
+                Jid.ofUserInput(address.trim()).also { Resolver.checkDomain(it) }
+            } catch (_: RuntimeException) {
+                return LoginResult.InvalidAddress(activity.getString(R.string.invalid_jid))
+            }
+        if (jid.local == null) return LoginResult.InvalidAddress(activity.getString(R.string.invalid_jid))
+        if (service.findAccountByJid(jid) != null) {
+            return LoginResult.InvalidAddress(activity.getString(R.string.account_already_exists))
+        }
+        val account = Account(jid.asBareJid(), password)
+        account.port = port ?: 5222
+        account.hostname = hostname?.takeIf { it.isNotBlank() }
+        account.setOption(Account.OPTION_REGISTER, register)
+        service.createAccount(account)
+        bridge.invalidate()
+        return LoginResult.Started(account.uuid)
+    }
+
+    fun retryLogin(accountUuid: String, password: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        account.password = password
+        account.setOption(Account.OPTION_DISABLED, false)
+        service.updateAccount(account)
+    }
+
+    fun setAccountEnabled(accountUuid: String, enabled: Boolean) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        account.setOption(Account.OPTION_DISABLED, !enabled)
+        service.updateAccount(account)
+        bridge.invalidate()
+    }
+
+    fun deleteAccount(accountUuid: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        service.deleteAccount(account)
+        bridge.invalidate()
+    }
+
+    // ---- legacy screens ------------------------------------------------------------------------
+
+    fun openGroupDetails(uuid: String) {
+        val conversation = conversation(uuid) ?: return
+        ConferenceDetailsActivity.open(activity, conversation)
+    }
+
+    fun openMedia(uuid: String) {
+        val conversation = conversation(uuid) ?: return
+        MediaBrowserActivity.launch(activity, conversation)
+    }
+
+    fun openSearch(uuid: String) {
+        val intent = Intent(activity, SearchActivity::class.java)
+        intent.putExtra(SearchActivity.EXTRA_CONVERSATION_UUID, uuid)
+        activity.startActivity(intent)
+    }
+
+    fun editAccountAdvanced(accountUuid: String) {
+        val account = account(accountUuid) ?: return
+        val intent = Intent(activity, EditAccountActivity::class.java)
+        intent.putExtra("jid", account.jid.asBareJid().toString())
+        activity.startActivity(intent)
+    }
+
+    fun openLegacySettings() {
+        activity.startActivity(android.content.Intent(activity, eu.siacs.conversations.ui.activity.SettingsActivity::class.java))
+    }
+
+    fun openOmemoKeys(accountUuid: String, address: String) {
+        val contact = contact(accountUuid, address) ?: return
+        activity.switchToContactDetails(contact)
+    }
+}

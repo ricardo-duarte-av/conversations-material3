@@ -1,0 +1,33 @@
+package eu.siacs.conversations.m3.nav
+
+/** Destinations of the Material 3 navigation graph (Navigation 3 back stack keys). */
+sealed interface Route {
+    /** Shown while the XMPP service is binding. */
+    data object Loading : Route
+
+    data object Welcome : Route
+
+    data class Login(val register: Boolean = false) : Route
+
+    data object Chats : Route
+
+    data class Chat(val uuid: String) : Route
+
+    data object NewChat : Route
+
+    data class Profile(val accountUuid: String, val address: String) : Route
+
+    data class GroupInfo(val uuid: String) : Route
+
+    data object Accounts : Route
+
+    data class AccountDetail(val uuid: String) : Route
+
+    data object Settings : Route
+
+    data class SettingsPage(val page: SettingsSection) : Route
+
+    data object About : Route
+}
+
+enum class SettingsSection { APPEARANCE, NOTIFICATIONS, PRIVACY, MEDIA, CONNECTION, CHATS }

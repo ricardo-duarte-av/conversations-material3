@@ -88,6 +88,7 @@ public class ConversationsActivity extends QrCodeProcessingActivity
                 OnUpdateBlocklist,
                 XmppConnectionService.OnShowErrorToast {
 
+    private static final boolean FORWARD_TO_MATERIAL3 = true;
     public static final String ACTION_VIEW_CONVERSATION = "eu.siacs.conversations.action.VIEW";
     public static final String EXTRA_CONVERSATION = "conversationUuid";
     public static final String EXTRA_DOWNLOAD_UUID = "eu.siacs.conversations.download_uuid";
@@ -349,6 +350,18 @@ public class ConversationsActivity extends QrCodeProcessingActivity
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (FORWARD_TO_MATERIAL3) {
+            // The Material 3 Expressive UI (eu.siacs.conversations.m3.MainActivity) replaces this
+            // screen. Keep this class as an intent trampoline for notifications, shortcuts and
+            // legacy callers.
+            final Intent forward = new Intent(getIntent());
+            forward.setClass(this, eu.siacs.conversations.m3.MainActivity.class);
+            forward.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(forward);
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
         OmemoSetting.load(this);
         this.binding = DataBindingUtil.setContentView(this, R.layout.activity_conversations);
         Activities.setStatusAndNavigationBarColors(this, binding.getRoot());

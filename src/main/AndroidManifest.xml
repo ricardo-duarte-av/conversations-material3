@@ -225,6 +225,12 @@
                 android:resource="@xml/shortcuts" />
         </activity>
         <activity
+            android:name=".m3.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.ConversationsActivity"
             android:launchMode="singleTask"
             android:windowSoftInputMode="stateUnchanged" />
