@@ -147,9 +147,10 @@ java {
 android {
     namespace = 'eu.siacs.conversations'
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
         versionCode = 42188
         versionName = '2.21.5'
         applicationId = 'eu.siacs.conversations.m3'
@@ -308,6 +309,7 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                 '-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi',
                 '-opt-in=androidx.compose.ui.ExperimentalComposeUiApi',
                 '-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi',
+                '-opt-in=androidx.compose.ui.text.ExperimentalTextApi',
         ])
     }
 }

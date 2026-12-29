@@ -34,7 +34,7 @@ jobs:
           curl -sSfL -o detekt.jar \
             "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}-all.jar"
           java -jar detekt.jar \
-            --input src/main/java,src/test/java \
+            --input src \
             --config config/detekt/detekt.yml \
             --build-upon-default-config \
             --report sarif:build/reports/detekt/detekt.sarif \
