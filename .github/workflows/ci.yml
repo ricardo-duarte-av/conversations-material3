@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_nightly:
+        description: 'Publish the release APK as the "nightly" GitHub release'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  DETEKT_VERSION: 2.0.0-alpha.8
+
+jobs:
+  detekt:
+    name: Detekt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run detekt
+        run: |
+          curl -sSfL -o detekt.jar \
+            "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}-all.jar"
+          java -jar detekt.jar \
+            --input src/main/java,src/test/java \
+            --config config/detekt/detekt.yml \
+            --build-upon-default-config \
+            --report sarif:build/reports/detekt/detekt.sarif \
+            --report html:build/reports/detekt/detekt.html
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: detekt-report
+          path: build/reports/detekt/
+
+  build:
+    name: Lint, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+      - name: Configure release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p keys
+            echo "$KEYSTORE_B64" | base64 -d > keys/release.jks
+            printf 'keystore=keys/release.jks\nkeystore.password=%s\nkeystore.alias=%s\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" > signing.properties
+          fi
+      - name: Assemble release APK
+        run: ./gradlew --stacktrace assembleConversationsFreeRelease
+      - name: Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: conversations-m3-release
+          path: build/outputs/apk/conversationsFree/release/*.apk
+      - name: Unit tests & screenshot tests
+        if: always()
+        run: ./gradlew --continue testConversationsFreeDebugUnitTest
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: screenshots
+          path: build/outputs/roborazzi/
+          if-no-files-found: ignore
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports
+          path: build/reports/tests/
+          if-no-files-found: ignore
+      - name: Android lint
+        if: always()
+        run: ./gradlew -Dlint.baselines.continue=true lintConversationsFreeDebug
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lint-reports
+          path: |
+            build/reports/lint-results-*.html
+            build/reports/lint-results-*.xml
+            lint-baseline.xml
+          if-no-files-found: ignore
+
+  nightly:
+    name: Publish nightly release
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_nightly
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: conversations-m3-release
+          path: apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          APK=$(ls apk/*.apk | head -1)
+          cp "$APK" conversations-m3-nightly.apk
+          gh release delete nightly --yes --cleanup-tag || true
+          gh release create nightly conversations-m3-nightly.apk \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" \
+            --notes "Automated nightly build of Conversations M3 from ${GITHUB_SHA}."
