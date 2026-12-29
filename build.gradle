@@ -277,6 +277,7 @@ android {
             includeAndroidResources = true
             all {
                 systemProperty 'robolectric.graphicsMode', 'NATIVE'
+                systemProperty 'robolectric.conscryptMode', 'OFF'
                 systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
                 systemProperty 'roborazzi.test.record', 'true'
                 maxHeapSize = '3g'

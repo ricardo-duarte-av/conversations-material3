@@ -65,7 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -172,7 +172,7 @@ data class LoginUiState(
 
 @Composable
 fun LoginRoute(register: Boolean, controller: XmppController, onBack: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val service by rememberService()
     val revision by rememberRevision()
     var state by remember { mutableStateOf(LoginUiState()) }
@@ -185,8 +185,8 @@ fun LoginRoute(register: Boolean, controller: XmppController, onBack: () -> Unit
         when {
             status == Account.State.ONLINE -> onDone()
             status.isError ->
-                state = state.copy(connecting = false, statusText = context.getString(status.readableId), statusIsError = true)
-            else -> state = state.copy(connecting = true, statusText = context.getString(status.readableId), statusIsError = false)
+                state = state.copy(connecting = false, statusText = resources.getString(status.readableId), statusIsError = true)
+            else -> state = state.copy(connecting = true, statusText = resources.getString(status.readableId), statusIsError = false)
         }
     }
 
