@@ -9,4 +9,9 @@ public class Length extends Extension {
     public Length() {
         super(Length.class);
     }
+
+    public Length(final long milliseconds) {
+        this();
+        this.setContent(Long.toString(milliseconds));
+    }
 }

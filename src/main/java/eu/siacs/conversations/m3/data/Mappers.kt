@@ -14,6 +14,7 @@ import eu.siacs.conversations.m3.model.AccountItem
 import eu.siacs.conversations.m3.model.Attachment
 import eu.siacs.conversations.m3.model.AvatarKey
 import eu.siacs.conversations.m3.model.ChatHeader
+import eu.siacs.conversations.m3.model.ReplyPreview
 import eu.siacs.conversations.m3.model.ChatSummary
 import eu.siacs.conversations.m3.model.ContactItem
 import eu.siacs.conversations.m3.model.ContactProfile
@@ -228,14 +229,16 @@ object Mappers {
         }
         val params = message.fileParams
         val file = if (kind == MessageKind.DOWNLOAD) null else service.fileBackend.getFile(message)
+        val metadata = message.fileMetadata
         return Attachment(
             path = file?.absolutePath,
-            mime = message.mimeType,
-            width = params.width,
-            height = params.height,
-            sizeLabel = params.size?.let { UIHelper.filesizeToString(it) },
-            durationMs = params.runtime,
-            name = file?.name,
+            mime = message.mimeType ?: metadata?.mediaType,
+            width = params.width.takeIf { it > 0 } ?: metadata?.width ?: 0,
+            height = params.height.takeIf { it > 0 } ?: metadata?.height ?: 0,
+            sizeLabel = (params.size ?: metadata?.size)?.let { UIHelper.filesizeToString(it) },
+            durationMs = params.runtime.takeIf { it > 0 } ?: metadata?.length?.toInt() ?: 0,
+            name = file?.name ?: metadata?.name,
+            blurhash = metadata?.blurhash(),
         )
     }
 
@@ -341,7 +344,7 @@ object Mappers {
         val conversation = message.conversation as? Conversation ?: return false
         val account = conversation.account.jid.asBareJid().toString()
         val ownNick = if (conversation.mode == Conversational.MODE_MULTI) conversation.mucOptions.actualNick else null
-        val room = conversation.jid.asBareJid().toString()
+        val room = conversation.address.asBareJid().toString()
         return message.mentions.any { mention ->
             val target = mention.uri.removePrefix("xmpp:").substringBefore('?')
             target.equals(account, ignoreCase = true) || (ownNick != null && target == "$room/$ownNick")

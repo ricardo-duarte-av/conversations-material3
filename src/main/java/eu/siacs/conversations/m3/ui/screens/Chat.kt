@@ -1,5 +1,7 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -16,7 +18,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import eu.siacs.conversations.m3.data.XmppController
 import eu.siacs.conversations.m3.model.MentionCandidate
 import eu.siacs.conversations.m3.model.ReplyPreview
 import android.content.ClipData
@@ -1001,6 +1002,9 @@ private fun MediaContent(message: MessageItem, shape: Shape, callbacks: ChatCall
         return
     }
     Box(contentAlignment = Alignment.Center) {
+        if (attachment.blurhash != null) {
+            BlurHashImage(attachment.blurhash, Modifier.matchParentSize().clip(shape))
+        }
         AsyncImage(
             model = attachment.path?.let { File(it) },
             contentDescription = attachment.name,
@@ -1010,7 +1014,7 @@ private fun MediaContent(message: MessageItem, shape: Shape, callbacks: ChatCall
                     .fillMaxWidth()
                     .aspectRatio(ratio)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(if (attachment.blurhash != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         if (message.kind == MessageKind.VIDEO) {
             FilledTonalIconButton(
@@ -1084,19 +1088,77 @@ private fun FileContent(message: MessageItem) {
 
 @Composable
 private fun DownloadContent(message: MessageItem, callbacks: ChatCallbacks) {
+    val attachment = message.attachment
+    val visual = attachment?.mime?.let { it.startsWith("image/") || it.startsWith("video/") } == true || attachment?.blurhash != null
+    if (attachment != null && visual) {
+        val ratio =
+            if (attachment.width > 0 && attachment.height > 0) (attachment.width.toFloat() / attachment.height).coerceIn(0.5f, 2f) else 4f / 3f
+        Box(
+            Modifier.padding(4.dp).widthIn(max = 300.dp).fillMaxWidth().aspectRatio(ratio).clip(MaterialTheme.shapes.large),
+            contentAlignment = Alignment.Center,
+        ) {
+            BlurHashImage(attachment.blurhash, Modifier.matchParentSize())
+            val progress = message.progress
+            if (progress != null) {
+                CircularWavyProgressIndicator(progress = { progress / 100f }, modifier = Modifier.size(64.dp))
+            } else {
+                FilledTonalIconButton(
+                    onClick = { callbacks.onDownload(message.uuid) },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                ) { Icon(Icons.Rounded.Download, stringResource(R.string.m3_download)) }
+            }
+            attachment.sizeLabel?.let { size ->
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                ) {
+                    Text(size, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).widthIn(min = 220.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(onClick = { callbacks.onDownload(message.uuid) }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Rounded.Download, stringResource(R.string.m3_download))
             }
             Spacer(Modifier.width(12.dp))
-            Text(message.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text(
+                    attachment?.name ?: message.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                attachment?.sizeLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            }
         }
         val progress = message.progress
         if (progress != null) {
             Spacer(Modifier.height(8.dp))
             LinearWavyProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** Decodes a XEP-0264 BlurHash off the main thread; falls back to a tonal surface. */
+@Composable
+private fun BlurHashImage(hash: String?, modifier: Modifier = Modifier) {
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, hash) {
+        value =
+            hash?.let {
+                withContext(Dispatchers.Default) { eu.siacs.conversations.utils.BlurHash.decode(it, BLURHASH_SIZE, BLURHASH_SIZE)?.asImageBitmap() }
+            }
+    }
+    val current = bitmap
+    if (current != null) {
+        androidx.compose.foundation.Image(current, null, modifier, contentScale = ContentScale.Crop)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest))
     }
 }
 
@@ -1408,6 +1470,7 @@ private fun MessageActionsSheet(
 }
 
 private const val HIGHLIGHT_MS = 1600L
+private const val BLURHASH_SIZE = 32
 private const val MAX_SUGGESTIONS = 5
 private val ReplyThreshold = 72.dp
 

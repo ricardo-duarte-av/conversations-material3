@@ -13,4 +13,8 @@ public class UrlData extends Extension {
         this();
         this.setAttribute("target", target);
     }
+
+    public String getTarget() {
+        return this.getAttribute("target");
+    }
 }

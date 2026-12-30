@@ -62,6 +62,8 @@ import im.conversations.android.xmpp.model.reply.Reply;
 import im.conversations.android.xmpp.model.spoiler.Spoiler;
 import im.conversations.android.xmpp.model.reference.Reference;
 import eu.siacs.conversations.entities.Mention;
+import eu.siacs.conversations.entities.FileMetadata;
+import im.conversations.android.xmpp.model.sfs.FileSharing;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -291,7 +293,13 @@ public class MessageParser extends AbstractParser
         final String pgpEncrypted = encrypted == null ? null : encrypted.getContent();
 
         final var oob = packet.getExtension(OutOfBandData.class);
-        final String oobUrl = oob != null ? oob.getURL() : null;
+        final var fileMetadata = fileMetadataOf(packet);
+        final String oobUrl =
+                oob != null
+                        ? oob.getURL()
+                        : (fileMetadata != null && !fileMetadata.sources.isEmpty()
+                                ? fileMetadata.sources.get(0)
+                                : null);
         final var replace = packet.getExtension(Replace.class);
         final var replacementId = replace == null ? null : replace.getId();
         final var axolotlEncrypted = packet.getOnlyExtension(Encrypted.class);
@@ -534,6 +542,9 @@ public class MessageParser extends AbstractParser
             }
             message.markable = packet.hasExtension(Markable.class);
             applyMessageExtensions(packet, message);
+            if (fileMetadata != null) {
+                message.setFileMetadata(fileMetadata);
+            }
             if (conversationMultiMode) {
                 final var mucOptions =
                         getManager(MultiUserChatManager.class).getOrCreateState(conversation);
@@ -819,6 +830,8 @@ public class MessageParser extends AbstractParser
                     && originalFrom != null
                     && originalFrom.isBareJid()) {
                 getManager(ModerationManager.class).handleRetraction(original);
+            } else if (packet.hasExtension(im.conversations.android.xmpp.model.sfs.Sources.class)) {
+                attachLateSources(account, packet, counterpart);
             } else if (packet.hasExtension(Retract.class)
                     && packet.getExtension(Retract.class).getModerated() == null) {
                 // XEP-0424: the author retracts their own message
@@ -919,5 +932,124 @@ public class MessageParser extends AbstractParser
             }
         }
         message.setMentions(mentions);
+    }
+
+    /**
+     * XEP-0446 file metadata from XEP-0447 stateless file sharing or, for older senders, XEP-0385
+     * SIMS; null when the message announces no file.
+     */
+    private static FileMetadata fileMetadataOf(
+            final im.conversations.android.xmpp.model.stanza.Message packet) {
+        final var sharing = packet.getOnlyExtension(FileSharing.class);
+        if (sharing != null && sharing.getFile() != null) {
+            final var file = sharing.getFile();
+            final var metadata = new FileMetadata();
+            metadata.mediaType = file.getMediaType();
+            metadata.name = file.getName();
+            metadata.desc = file.getDesc();
+            metadata.size = file.getSize();
+            metadata.width = file.getWidth();
+            metadata.height = file.getHeight();
+            metadata.length = file.getLength();
+            final var hashes = new java.util.HashMap<String, String>();
+            for (final var hash : file.getHashes()) {
+                if (hash.getAlgorithm() != null && hash.getContent() != null) {
+                    hashes.put(hash.getAlgorithm().toString(), hash.getContent().trim());
+                }
+            }
+            metadata.hashes = hashes;
+            final var thumbnails = new java.util.ArrayList<FileMetadata.Thumbnail>();
+            for (final var thumbnail : file.getThumbnails()) {
+                if (thumbnail.getUri() != null) {
+                    thumbnails.add(
+                            new FileMetadata.Thumbnail(
+                                    thumbnail.getUri(),
+                                    thumbnail.getMediaType(),
+                                    thumbnail.getWidth(),
+                                    thumbnail.getHeight()));
+                }
+            }
+            metadata.thumbnails = thumbnails;
+            final var sources = sharing.getSources();
+            metadata.sources = sources == null ? java.util.Collections.emptyList() : sources.getUrls();
+            metadata.sfsId = sharing.getId();
+            return metadata;
+        }
+        for (final var reference : packet.getExtensions(Reference.class)) {
+            final var sims = reference.findChild("media-sharing", Namespace.SIMS);
+            if (sims == null) {
+                continue;
+            }
+            final var file = sims.findChild("file", Namespace.JINGLE_APPS_FILE_TRANSFER);
+            final var metadata = new FileMetadata();
+            if (file != null) {
+                metadata.mediaType = file.findChildContent("media-type");
+                metadata.name = file.findChildContent("name");
+                metadata.desc = file.findChildContent("desc");
+                final var size = file.findChildContent("size");
+                metadata.size = size == null ? null : com.google.common.primitives.Longs.tryParse(size.trim());
+                final var thumbnails = new java.util.ArrayList<FileMetadata.Thumbnail>();
+                for (final var child : file.getChildren()) {
+                    if ("thumbnail".equals(child.getName()) && Namespace.THUMBS.equals(child.getNamespace())) {
+                        final var uri = child.getAttribute("uri");
+                        if (uri != null) {
+                            thumbnails.add(
+                                    new FileMetadata.Thumbnail(
+                                            uri,
+                                            child.getAttribute("media-type"),
+                                            child.getOptionalIntAttribute("width").orNull(),
+                                            child.getOptionalIntAttribute("height").orNull()));
+                        }
+                    }
+                }
+                metadata.thumbnails = thumbnails;
+            }
+            final var urls = new java.util.ArrayList<String>();
+            final var sources = sims.findChild("sources", Namespace.SIMS);
+            if (sources != null) {
+                for (final var source : sources.getChildren()) {
+                    final var uri = source.getAttribute("uri");
+                    if (uri != null && (uri.startsWith("https://") || uri.startsWith("http://"))) {
+                        urls.add(uri);
+                    }
+                }
+            }
+            metadata.sources = urls;
+            return metadata;
+        }
+        return null;
+    }
+
+    /** XEP-0447 §4.2: download sources announced after the file sharing itself. */
+    private void attachLateSources(
+            final Account account,
+            final im.conversations.android.xmpp.model.stanza.Message packet,
+            final Jid counterpart) {
+        final var sources = packet.getExtension(im.conversations.android.xmpp.model.sfs.Sources.class);
+        final var id = sources == null ? null : sources.getId();
+        final var urls = sources == null ? java.util.List.<String>of() : sources.getUrls();
+        if (id == null || urls.isEmpty() || counterpart == null) {
+            return;
+        }
+        final var conversation = mXmppConnectionService.find(account, counterpart.asBareJid());
+        if (conversation == null) {
+            return;
+        }
+        final var messages = new java.util.ArrayList<Message>();
+        conversation.populateWithMessages(messages);
+        for (final Message message : messages) {
+            final var metadata = message.getFileMetadata();
+            if (metadata != null && id.equals(metadata.sfsId) && message.getStatus() == Message.STATUS_RECEIVED) {
+                metadata.sources = urls;
+                message.setFileMetadata(metadata);
+                if (message.getBody() == null || message.getBody().isEmpty()) {
+                    message.setBody(urls.get(0));
+                    message.setOob(true);
+                }
+                mXmppConnectionService.databaseBackend.updateMessage(message, true);
+                mXmppConnectionService.updateConversationUi();
+                return;
+            }
+        }
     }
 }

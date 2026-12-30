@@ -153,7 +153,7 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
     fun mentionCandidates(uuid: String): List<eu.siacs.conversations.m3.model.MentionCandidate> {
         val conversation = conversation(uuid) ?: return emptyList()
         if (conversation.mode != Conversational.MODE_MULTI) return emptyList()
-        val room = conversation.jid.asBareJid()
+        val room = conversation.address.asBareJid()
         return conversation.mucOptions.users
             .filter { user -> user.resource() != null && user.fullJid != null && !conversation.mucOptions.isSelf(user.fullJid) }
             .map { user ->

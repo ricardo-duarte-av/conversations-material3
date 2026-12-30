@@ -169,6 +169,15 @@ public class MessageGenerator extends AbstractGenerator {
             if (height > 0 && width > 0) {
                 fileMetadata.setDimensions(width, height);
             }
+            if (fileParams.runtime > 0) {
+                fileMetadata.setLength(fileParams.runtime);
+            }
+            final var blurhash = Thumbnails.blurhash(message);
+            if (blurhash != null) {
+                fileMetadata.addExtension(
+                        new im.conversations.android.xmpp.model.thumbs.Thumbnail(
+                                "blurhash:" + android.net.Uri.encode(blurhash), null, width, height));
+            }
             fileSharing.addExtension(new Sources()).addExtension(new UrlData(fileParams.url));
             packet.addExtension(new Fallback(FileSharing.class, new Body()));
         } else {

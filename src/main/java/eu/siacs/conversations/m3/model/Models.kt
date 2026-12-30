@@ -54,6 +54,8 @@ data class Attachment(
     val sizeLabel: String?,
     val durationMs: Int,
     val name: String?,
+    /** XEP-0264 BlurHash placeholder announced by the sender. */
+    val blurhash: String? = null,
 )
 
 @Immutable
