@@ -72,7 +72,20 @@ class MainActivity :
                 }
             }
         }
+        if (savedInstanceState == null) requestNotificationPermission()
     }
+
+    /** Android 13+ hides every notification (messages, calls, push wake-ups) until this is granted. */
+    private fun requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(permission)
+        }
+    }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private fun readThemePrefs(): ThemePrefs {
         val settings = AppSettings(this)
