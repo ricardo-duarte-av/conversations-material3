@@ -166,4 +166,7 @@
     <string name="m3_open_with">Open with…</string>
     <string name="m3_play">Play</string>
     <string name="m3_pause">Pause</string>
+    <string name="m3_search_emoji">Search emoji</string>
+    <string name="m3_recent">Recently used</string>
+    <string name="m3_full_screen">Full screen</string>
 </resources>

@@ -153,6 +153,8 @@ import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.AppBottomSheet
+import eu.siacs.conversations.m3.ui.components.EmojiPickerSheet
+import eu.siacs.conversations.m3.ui.components.RecentReactions
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.containerTransform
@@ -774,7 +776,7 @@ private fun Bubble(
     ) {
         Column(Modifier.padding(if (media) 4.dp else 0.dp)) {
             when (message.kind) {
-                MessageKind.IMAGE, MessageKind.VIDEO -> MediaContent(message, shape)
+                MessageKind.IMAGE, MessageKind.VIDEO -> MediaContent(message, shape, callbacks)
                 MessageKind.FILE, MessageKind.AUDIO -> FileContent(message)
                 MessageKind.DOWNLOAD -> DownloadContent(message, callbacks)
                 MessageKind.LOCATION -> LocationContent()
@@ -854,7 +856,7 @@ private fun MetaLine(message: MessageItem, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MediaContent(message: MessageItem, shape: Shape) {
+private fun MediaContent(message: MessageItem, shape: Shape, callbacks: ChatCallbacks) {
     val attachment = message.attachment ?: return
     val ratio =
         if (attachment.width > 0 && attachment.height > 0) {
@@ -862,6 +864,17 @@ private fun MediaContent(message: MessageItem, shape: Shape) {
         } else {
             1f
         }
+    var playing by remember(message.uuid) { mutableStateOf(false) }
+    val path = attachment.path
+    if (playing && path != null) {
+        InlineVideoPlayer(
+            File(path),
+            onFullScreen = { callbacks.onOpen(message) },
+            onEnded = { playing = false },
+            modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(ratio).clip(shape),
+        )
+        return
+    }
     Box(contentAlignment = Alignment.Center) {
         AsyncImage(
             model = attachment.path?.let { File(it) },
@@ -875,11 +888,12 @@ private fun MediaContent(message: MessageItem, shape: Shape) {
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         if (message.kind == MessageKind.VIDEO) {
-            Box(
-                Modifier.size(56.dp).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f), MaterialShapes.Circle.toShape()),
-                contentAlignment = Alignment.Center,
+            FilledTonalIconButton(
+                onClick = { if (path != null) playing = true else callbacks.onOpen(message) },
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
             ) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Rounded.PlayArrow, stringResource(R.string.m3_play), Modifier.size(32.dp))
             }
         }
         val progress = message.progress
@@ -1132,7 +1146,7 @@ private fun AttachSheet(onDismiss: () -> Unit, onPick: (() -> Unit) -> Unit, cal
     }
 }
 
-private val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+private const val QUICK_REACTIONS = 6
 
 @Composable
 private fun MessageActionsSheet(
@@ -1145,19 +1159,28 @@ private fun MessageActionsSheet(
     onDownload: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val quick = remember { RecentReactions.get(context).take(QUICK_REACTIONS) }
+    var picker by remember { mutableStateOf(false) }
+    val react = { emoji: String ->
+        RecentReactions.record(context, emoji)
+        onReact(emoji)
+        onDismiss()
+    }
+    if (picker) {
+        EmojiPickerSheet(onDismiss = onDismiss, onPick = react)
+        return
+    }
     AppBottomSheet(onDismiss = onDismiss) {
         Column {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                QuickReactions.forEach { emoji ->
+                quick.forEach { emoji ->
                     val mine = message.reactions.any { it.emoji == emoji && it.mine }
                     Surface(
-                        onClick = {
-                            onReact(emoji)
-                            onDismiss()
-                        },
+                        onClick = { react(emoji) },
                         shape = if (mine) MaterialShapes.Cookie4Sided.toShape() else CircleShape,
                         color = if (mine) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.size(52.dp),
@@ -1178,13 +1201,13 @@ private fun MessageActionsSheet(
                     if (message.error != null) add(Triple(Icons.Rounded.Refresh, R.string.m3_retry, onRetry))
                     if (message.kind == MessageKind.DOWNLOAD) add(Triple(Icons.Rounded.Download, R.string.m3_download, onDownload))
                     if (message.attachment?.path != null) add(Triple(Icons.AutoMirrored.Rounded.InsertDriveFile, R.string.m3_open, onOpen))
-                    add(Triple(Icons.Rounded.AddReaction, R.string.m3_react, { onReact("👍") }))
+                    add(Triple(Icons.Rounded.AddReaction, R.string.m3_react, { picker = true }))
                 }
             actions.forEachIndexed { index, (icon, label, action) ->
                 SegmentedListItem(
                     onClick = {
                         action()
-                        onDismiss()
+                        if (label != R.string.m3_react) onDismiss()
                     },
                     shapes = ListItemDefaults.segmentedShapes(index, actions.size),
                     colors = segmentedContainerColors(),

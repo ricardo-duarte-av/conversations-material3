@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledTonalIconButton
@@ -64,6 +65,7 @@ import androidx.media3.ui.compose.material3.Player as PlayerView
 private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 private const val PROGRESS_TICK_MS = 200L
+private const val CONTROLS_TIMEOUT_MS = 1000L
 
 /** Full-screen built-in viewer for images, videos and audio received in a chat. */
 @Composable
@@ -75,8 +77,14 @@ fun MediaViewerRoute(uuid: String, messageUuid: String, controller: XmppControll
     }
     val (file, mime) = media
     var chrome by remember { mutableStateOf(true) }
+    val video = mime?.startsWith("video/") == true || mime?.startsWith("audio/") == true
+    LaunchedEffect(chrome, video) {
+        if (chrome && video) {
+            delay(CONTROLS_TIMEOUT_MS)
+            chrome = false
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val video = mime?.startsWith("video/") == true || mime?.startsWith("audio/") == true
         if (video) {
             VideoPlayer(file, showControls = chrome, onToggleControls = { chrome = !chrome })
         } else {
@@ -246,5 +254,75 @@ fun InlineAudioPlayer(file: File, durationMs: Long, modifier: Modifier = Modifie
         val shown = (if (position > 0) position else duration) / 1000
         Text("%d:%02d".format(shown / 60, shown % 60), style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.size(4.dp))
+    }
+}
+
+/**
+ * A video playing inside its chat bubble. Tap it to show the play/pause and full-screen controls,
+ * which fade out again after a second of playback.
+ */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+@Composable
+fun InlineVideoPlayer(file: File, onFullScreen: () -> Unit, onEnded: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var playing by remember(file) { mutableStateOf(true) }
+    var controls by remember(file) { mutableStateOf(false) }
+    val player =
+        remember(file) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                prepare()
+                playWhenReady = true
+            }
+        }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                }
+
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) onEnded()
+                }
+            }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(controls, playing) {
+        if (controls && playing) {
+            delay(CONTROLS_TIMEOUT_MS)
+            controls = false
+        }
+    }
+    Box(
+        modifier.background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.media3.ui.compose.ContentFrame(player, Modifier.matchParentSize())
+        AnimatedVisibility(controls || !playing, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
+            Box(Modifier.background(Color.Black.copy(alpha = 0.3f))) {
+                FilledTonalIconButton(
+                    onClick = { if (player.isPlaying) player.pause() else player.play() },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.align(Alignment.Center).size(IconButtonDefaults.mediumContainerSize()),
+                ) {
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        stringResource(if (playing) R.string.m3_pause else R.string.m3_play),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        player.pause()
+                        onFullScreen()
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                ) { Icon(Icons.Rounded.Fullscreen, stringResource(R.string.m3_full_screen), tint = Color.White) }
+            }
+        }
     }
 }
