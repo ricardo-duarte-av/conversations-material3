@@ -368,4 +368,6 @@
         <item quantity="one">e mais %d</item>
         <item quantity="other">e mais %d</item>
     </plurals>
+    <string name="m3_mention">Mencionar</string>
+    <string name="m3_member_address_hidden">Este grupo só mostra os endereços reais aos moderadores, por isso não há perfil para abrir.</string>
 </resources>

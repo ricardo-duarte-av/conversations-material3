@@ -2,6 +2,7 @@ package eu.siacs.conversations.m3.ui.screens
 
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Badge
@@ -459,6 +460,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
     var pickedMentions by remember(uuid) { mutableStateOf<List<MentionCandidate>>(emptyList()) }
     var highlighted by remember { mutableStateOf<String?>(null) }
     var confirmRetract by remember { mutableStateOf<MessageItem?>(null) }
+    var member by remember(uuid) { mutableStateOf<MessageItem?>(null) }
     LaunchedEffect(highlighted) {
         if (highlighted != null) {
             kotlinx.coroutines.delay(HIGHLIGHT_MS)
@@ -601,6 +603,10 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
                                 highlighted = highlighted == row.message.uuid,
                                 callbacks = callbacks,
                                 modifier = Modifier.animateItem(),
+                                onAvatar = {
+                                    val address = row.message.senderAddress
+                                    if (address != null) callbacks.onOpenSender(address) else member = row.message
+                                },
                             )
                     }
                 }
@@ -640,6 +646,21 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
             onOpen = { callbacks.onOpen(message) },
             onReply = { replyTo = message },
             onRetract = { confirmRetract = message },
+        )
+    }
+    val memberShown = member
+    if (memberShown != null) {
+        MemberSheet(
+            message = memberShown,
+            onMention = { nick ->
+                member = null
+                val current = draft.orEmpty()
+                draft = (if (current.isEmpty() || current.endsWith(" ")) current else "$current ") + nick + " "
+                state.mentionCandidates.firstOrNull { it.nick == nick }?.let { candidate ->
+                    pickedMentions = (pickedMentions + candidate).distinctBy { it.uri }
+                }
+            },
+            onDismiss = { member = null },
         )
     }
     val retracting = confirmRetract
@@ -854,6 +875,7 @@ private fun MessageRow(
     highlighted: Boolean,
     callbacks: ChatCallbacks,
     modifier: Modifier = Modifier,
+    onAvatar: () -> Unit = {},
 ) {
     val message = row.message
     if (message.kind == MessageKind.STATUS || message.kind == MessageKind.CALL) {
@@ -891,18 +913,12 @@ private fun MessageRow(
             // the avatar starts the run, next to the sender's name
             Box(Modifier.width(40.dp).align(Alignment.Top).padding(top = if (message.sender != null) 18.dp else 0.dp)) {
                 if (row.first) {
-                    val address = message.senderAddress
                     Avatar(
                         message.senderAvatar,
                         message.sender ?: "?",
                         message.senderColor,
                         size = 32.dp,
-                        modifier =
-                            if (address != null) {
-                                Modifier.clip(CircleShape).clickable(onClickLabel = message.sender) { callbacks.onOpenSender(address) }
-                            } else {
-                                Modifier
-                            },
+                        modifier = Modifier.clip(CircleShape).clickable(onClickLabel = message.sender, onClick = onAvatar),
                     )
                 }
             }
@@ -1902,6 +1918,41 @@ private fun OxKeyChangedBanner(onReview: () -> Unit, modifier: Modifier = Modifi
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.m3_ox_changed_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.m3_ox_review), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** A group member whose real address the room hides: who they are, and a way to mention them. */
+@Composable
+private fun MemberSheet(message: MessageItem, onMention: (String) -> Unit, onDismiss: () -> Unit) {
+    val nick = message.senderNick ?: message.sender.orEmpty()
+    AppBottomSheet(onDismiss = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(
+                message.senderAvatar,
+                message.sender ?: "?",
+                message.senderColor,
+                size = 96.dp,
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+            )
+            Text(message.sender ?: nick, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+            Text(
+                stringResource(R.string.m3_member_address_hidden),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (nick.isNotEmpty()) {
+                FilledTonalButton(onClick = { onMention(nick) }, modifier = Modifier.padding(top = 8.dp)) {
+                    Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.m3_mention))
+                }
+            }
         }
     }
 }

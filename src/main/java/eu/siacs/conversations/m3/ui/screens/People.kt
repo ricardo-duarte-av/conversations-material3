@@ -622,7 +622,14 @@ private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: X
             }
             itemsIndexed(current.members, key = { i, m -> "m$i-" + m.address }) { index, member ->
                 SegmentedListItem(
-                    onClick = { if (current.canManageHats && member.realJid != null) hatTarget = member },
+                    onClick = {
+                        val real = member.realJid
+                        when {
+                            real == null -> Unit
+                            current.canManageHats -> hatTarget = member
+                            else -> navigate(Route.Profile(member.accountUuid, real))
+                        }
+                    },
                     shapes = ListItemDefaults.segmentedShapes(index, current.members.size),
                     colors = segmentedContainerColors(),
                     leadingContent = { Avatar(null, member.name, member.avatarColor, size = 40.dp) },

@@ -114,7 +114,9 @@ fun AppNavigation(
     }
     val containerMetadata =
         NavDisplay.transitionSpec { fadeThrough(effects) } +
-            NavDisplay.popTransitionSpec { fadeThrough(effects) }
+            NavDisplay.popTransitionSpec { fadeThrough(effects) } +
+            // the back gesture must preview the same transition the back action then runs
+            NavDisplay.predictivePopTransitionSpec { _ -> fadeThrough(effects) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         SharedTransitionLayout {
@@ -126,6 +128,8 @@ fun AppNavigation(
                     sharedTransitionScope = this,
                     transitionSpec = { sharedAxisForward(spatial, effects) },
                     popTransitionSpec = { sharedAxisBackward(spatial, effects) },
+                    // without this Navigation 3 previews its own fade-and-shrink during the gesture
+                    predictivePopTransitionSpec = { _ -> sharedAxisBackward(spatial, effects) },
                     entryProvider = { route ->
                         val metadata =
                             when (route) {

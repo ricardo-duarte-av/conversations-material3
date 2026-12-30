@@ -361,7 +361,8 @@ object Mappers {
                 },
             timestamp = message.timeSent,
             timeLabel = DateFormat.getTimeFormat(context).format(Date(message.timeSent)),
-            senderAddress = if (isGroup && !outgoing) message.trueCounterpart?.asBareJid()?.toString() else null,
+            senderAddress = if (isGroup && !outgoing) senderRealAddress(message) else null,
+            senderNick = if (isGroup && !outgoing) message.counterpart?.resource else null,
             delivery = deliveryOf(message),
             encrypted = message.encryption != Message.ENCRYPTION_NONE,
             verified = verified(message),
@@ -519,6 +520,14 @@ object Mappers {
             conversationUuid = conversation?.uuid,
             isGroup = false,
         )
+    }
+
+    /** The real address of a group sender: from the message, or from the room if it shows it now. */
+    private fun senderRealAddress(message: Message): String? {
+        message.trueCounterpart?.let { return it.asBareJid().toString() }
+        val counterpart = message.counterpart ?: return null
+        val conversation = message.conversation as? Conversation ?: return null
+        return conversation.mucOptions.users.firstOrNull { it.fullJid == counterpart }?.realJid?.asBareJid()?.toString()
     }
 
     fun groupProfile(context: Context, conversation: Conversation): ContactProfile {

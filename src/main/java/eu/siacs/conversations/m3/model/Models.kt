@@ -98,6 +98,8 @@ data class MessageItem(
     val mentionsMe: Boolean = false,
     /** Real address of a group message sender, when the room reveals it. */
     val senderAddress: String? = null,
+    /** Room nickname of a group message sender. */
+    val senderNick: String? = null,
 )
 
 /** The quoted strip shown on a reply: who wrote the original and what it said. */
