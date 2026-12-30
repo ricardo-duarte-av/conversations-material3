@@ -510,15 +510,15 @@ public class MessageParser extends AbstractParser
                 }
                 Message decrypted;
                 try {
-                    final var result =
+                    final var oxResult =
                             getManager(eu.siacs.conversations.xmpp.manager.OxManager.class)
                                     .decrypt(oxEncrypted, origin);
-                    if (result.body() == null) {
+                    if (oxResult.body() == null) {
                         return;
                     }
-                    decrypted = new Message(conversation, result.body(), Message.ENCRYPTION_OX, status);
-                    if (result.verified()) {
-                        decrypted.setFingerprint(result.fingerprint());
+                    decrypted = new Message(conversation, oxResult.body(), Message.ENCRYPTION_OX, status);
+                    if (oxResult.verified()) {
+                        decrypted.setFingerprint(oxResult.fingerprint());
                     }
                 } catch (final Exception e) {
                     Log.d(
