@@ -157,7 +157,7 @@ android {
         minSdk = 24
         versionCode = 42188
         versionName = '2.21.5'
-        applicationId = 'eu.siacs.conversations.m3'
+        applicationId = 'pt.aguiarvieira.conversations'
         resValue('string', 'applicationId', applicationId)
         def appName = "Conversations M3"
         resValue('string', 'app_name', appName)
