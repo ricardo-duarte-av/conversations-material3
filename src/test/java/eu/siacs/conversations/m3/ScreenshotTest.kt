@@ -14,6 +14,7 @@ import eu.siacs.conversations.m3.model.Delivery
 import eu.siacs.conversations.m3.model.Encryption
 import eu.siacs.conversations.m3.model.Fingerprint
 import eu.siacs.conversations.m3.model.MessageItem
+import eu.siacs.conversations.m3.model.ReplyPreview
 import eu.siacs.conversations.m3.model.MessageKind
 import eu.siacs.conversations.m3.model.Presence
 import eu.siacs.conversations.m3.model.Reaction
@@ -197,6 +198,23 @@ class ScreenshotTest(private val dark: Boolean) {
     fun chatListEmpty() =
         snap("04_chat_list_empty") {
             ChatListScreen(ChatListState(emptyList(), listOf(account), loaded = true), {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
+        }
+
+    @Test
+    fun chatFeatures() =
+        snap("13_chat_features") {
+            val features =
+                listOf(
+                    msg(40, "Are we still on for the demo tomorrow?", false, 30),
+                    msg(41, "Yes! @Ada bring the slides", true, 25).copy(
+                        replyTo = ReplyPreview("m40", "Ada Lovelace", "Are we still on for the demo tomorrow?"),
+                        mentions = listOf(5..7),
+                    ),
+                    msg(42, "", false, 20).copy(retracted = true),
+                    msg(43, "The ending is a twist", false, 15).copy(spoiler = "Film ending"),
+                    msg(44, "Can't wait", true, 10).copy(replyTo = ReplyPreview("m43", "Ada Lovelace", "The ending is a twist")),
+                )
+            ChatScreen("c2", ChatState(header, features, loaded = true), ChatCallbacks())
         }
 
     @Test

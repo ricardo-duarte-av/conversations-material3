@@ -176,4 +176,16 @@
     <string name="m3_saved_to_gallery">Saved to your gallery</string>
     <string name="m3_save_failed">Could not save the file</string>
     <string name="m3_skin_tones">Skin tones</string>
+    <string name="m3_reply">Reply</string>
+    <string name="m3_delete_for_everyone">Delete for everyone</string>
+    <string name="m3_delete_for_everyone_summary">The message is removed for you and, on clients that support it, for everyone else in this chat.</string>
+    <string name="m3_delete">Delete</string>
+    <string name="m3_message_deleted">Message deleted</string>
+    <string name="m3_reply_unavailable">Original message not loaded</string>
+    <string name="m3_attachment">Attachment</string>
+    <string name="m3_sending_spoiler">Sending as spoiler</string>
+    <string name="m3_spoiler">Spoiler</string>
+    <string name="m3_spoiler_summary">Hide the next message until it is tapped</string>
+    <string name="m3_tap_to_reveal">Tap to reveal</string>
+    <string name="m3_retract_failed">This message cannot be deleted for everyone</string>
 </resources>

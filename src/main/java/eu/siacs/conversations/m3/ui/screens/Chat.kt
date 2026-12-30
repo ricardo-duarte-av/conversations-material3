@@ -1,5 +1,24 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Switch
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import eu.siacs.conversations.m3.data.XmppController
+import eu.siacs.conversations.m3.model.MentionCandidate
+import eu.siacs.conversations.m3.model.ReplyPreview
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -170,7 +189,8 @@ import kotlinx.coroutines.withContext
 /** Callbacks the chat screen can trigger. */
 data class ChatCallbacks(
     val onBack: () -> Unit = {},
-    val onSend: (String) -> Boolean = { false },
+    val onSend: (String, XmppController.OutgoingExtras) -> Boolean = { _, _ -> false },
+    val onRetract: (String) -> Unit = {},
     val onDraftChanged: (String) -> Unit = {},
     val onOpenDetails: () -> Unit = {},
     val onCall: (Boolean) -> Unit = {},
@@ -239,6 +259,7 @@ data class ChatState(
     val header: ChatHeader? = null,
     val messages: List<MessageItem> = emptyList(),
     val loaded: Boolean = false,
+    val mentionCandidates: List<MentionCandidate> = emptyList(),
 )
 
 @Composable
@@ -256,6 +277,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                         ChatState(
                             header = Mappers.chatHeader(context, conversation),
                             messages = Mappers.messages(context, s, conversation),
+                            mentionCandidates = controller.mentionCandidates(uuid),
                             loaded = true,
                         )
                     } catch (_: RuntimeException) {
@@ -301,7 +323,8 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
         callbacks =
             ChatCallbacks(
                 onBack = onBack,
-                onSend = { text -> controller.sendText(uuid, text) },
+                onSend = { text, extras -> controller.sendText(uuid, text, extras) },
+                onRetract = { controller.retract(uuid, it) },
                 onDraftChanged = { controller.saveDraft(uuid, it) },
                 onOpenDetails = {
                     if (header != null) {
@@ -373,6 +396,24 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
     var editing by rememberSaveable(uuid) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<MessageItem?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var replyTo by remember(uuid) { mutableStateOf<MessageItem?>(null) }
+    var spoiler by rememberSaveable(uuid) { mutableStateOf(false) }
+    var pickedMentions by remember(uuid) { mutableStateOf<List<MentionCandidate>>(emptyList()) }
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    var confirmRetract by remember { mutableStateOf<MessageItem?>(null) }
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            kotlinx.coroutines.delay(HIGHLIGHT_MS)
+            highlighted = null
+        }
+    }
+    val jumpTo: (String) -> Unit = { target ->
+        val index = rows.indexOfFirst { it is TimelineRow.Bubble && it.message.uuid == target }
+        if (index >= 0) {
+            scope.launch { listState.animateScrollToItem(index) }
+            highlighted = target
+        }
+    }
     val currentDraft by rememberUpdatedState(draft.orEmpty())
     DisposableEffect(uuid) { onDispose { callbacks.onDraftChanged(currentDraft) } }
 
@@ -405,10 +446,29 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
                 editing = editing,
                 enabled = header?.blocked != true,
                 onTextChange = { draft = it },
+                replyTo = replyTo,
+                onCancelReply = { replyTo = null },
+                spoiler = spoiler,
+                onToggleSpoiler = { spoiler = !spoiler },
+                mentionCandidates = state.mentionCandidates,
+                onPickMention = { candidate, newText ->
+                    draft = newText
+                    pickedMentions = (pickedMentions + candidate).distinctBy { it.uri }
+                },
                 onSend = {
-                    if (callbacks.onSend(draft.orEmpty())) {
+                    val text = draft.orEmpty()
+                    val extras =
+                        XmppController.OutgoingExtras(
+                            replyToUuid = replyTo?.uuid,
+                            spoiler = if (spoiler) "" else null,
+                            mentions = mentionRanges(text, pickedMentions),
+                        )
+                    if (callbacks.onSend(text, extras)) {
                         draft = ""
                         editing = false
+                        replyTo = null
+                        spoiler = false
+                        pickedMentions = emptyList()
                         scope.launch { listState.animateScrollToItem(0) }
                     }
                 },
@@ -441,7 +501,10 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
                             MessageRow(
                                 row = row,
                                 isGroup = header?.isGroup == true,
-                                onLongPress = { selected = row.message },
+                                onLongPress = { if (!row.message.retracted) selected = row.message },
+                                onReply = { if (!row.message.retracted) replyTo = row.message },
+                                onJumpTo = jumpTo,
+                                highlighted = highlighted == row.message.uuid,
                                 callbacks = callbacks,
                                 modifier = Modifier.animateItem(),
                             )
@@ -481,6 +544,24 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
             onRetry = { callbacks.onRetry(message.uuid) },
             onDownload = { callbacks.onDownload(message.uuid) },
             onOpen = { callbacks.onOpen(message) },
+            onReply = { replyTo = message },
+            onRetract = { confirmRetract = message },
+        )
+    }
+    val retracting = confirmRetract
+    if (retracting != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRetract = null },
+            icon = { Icon(Icons.Rounded.DeleteForever, null) },
+            title = { Text(stringResource(R.string.m3_delete_for_everyone)) },
+            text = { Text(stringResource(R.string.m3_delete_for_everyone_summary)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRetract = null
+                    callbacks.onRetract(retracting.uuid)
+                }) { Text(stringResource(R.string.m3_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRetract = null }) { Text(stringResource(R.string.m3_cancel)) } },
         )
     }
     if (confirmClear) {
@@ -655,6 +736,9 @@ private fun MessageRow(
     row: TimelineRow.Bubble,
     isGroup: Boolean,
     onLongPress: () -> Unit,
+    onReply: () -> Unit,
+    onJumpTo: (String) -> Unit,
+    highlighted: Boolean,
     callbacks: ChatCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -679,8 +763,14 @@ private fun MessageRow(
     }
     val outgoing = message.outgoing
     val showAvatar = isGroup && !outgoing
+    val highlight by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
+        MaterialTheme.motionScheme.slowEffectsSpec(),
+        label = "highlight",
+    )
+    SwipeToReply(enabled = !message.retracted, onReply = onReply, modifier = modifier.background(highlight, MaterialTheme.shapes.large)) {
     Row(
-        modifier.fillMaxWidth().padding(top = if (row.first) 8.dp else 2.dp),
+        Modifier.fillMaxWidth().padding(top = if (row.first) 8.dp else 2.dp),
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -703,7 +793,7 @@ private fun MessageRow(
                     modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
                 )
             }
-            Bubble(message, row.last, onLongPress, callbacks)
+            Bubble(message, row.last, onLongPress, onJumpTo, callbacks)
             if (message.reactions.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -730,6 +820,7 @@ private fun MessageRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -737,6 +828,7 @@ private fun Bubble(
     message: MessageItem,
     last: Boolean,
     onLongPress: () -> Unit,
+    onJumpTo: (String) -> Unit,
     callbacks: ChatCallbacks,
 ) {
     val outgoing = message.outgoing
@@ -744,19 +836,23 @@ private fun Bubble(
     val failed = message.error != null
     val container =
         when {
-            message.kind == MessageKind.EMOJI -> Color.Transparent
+            message.retracted -> MaterialTheme.colorScheme.surfaceContainer
+            message.kind == MessageKind.EMOJI && message.replyTo == null -> Color.Transparent
             failed -> MaterialTheme.colorScheme.errorContainer
             outgoing -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
     val content =
         when {
+            message.retracted -> MaterialTheme.colorScheme.onSurfaceVariant
             failed -> MaterialTheme.colorScheme.onErrorContainer
             message.kind == MessageKind.EMOJI -> MaterialTheme.colorScheme.onSurface
             outgoing -> MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         }
     val media = message.kind == MessageKind.IMAGE || message.kind == MessageKind.VIDEO
+    var revealed by rememberSaveable(message.uuid) { mutableStateOf(false) }
+    val hidden = message.spoiler != null && !revealed && !message.retracted
     Surface(
         shape = shape,
         color = container,
@@ -764,6 +860,11 @@ private fun Bubble(
         modifier =
             Modifier.clip(shape).combinedClickable(
                 onClick = {
+                    if (hidden) {
+                        revealed = true
+                        return@combinedClickable
+                    }
+                    if (message.retracted) return@combinedClickable
                     when (message.kind) {
                         MessageKind.IMAGE, MessageKind.VIDEO, MessageKind.FILE, MessageKind.LOCATION -> callbacks.onOpen(message)
                         MessageKind.AUDIO -> if (message.attachment?.path == null) callbacks.onOpen(message)
@@ -775,7 +876,19 @@ private fun Bubble(
             ),
     ) {
         Column(Modifier.padding(if (media) 4.dp else 0.dp)) {
-            when (message.kind) {
+            val reply = message.replyTo
+            if (reply != null && !message.retracted) {
+                ReplyStrip(reply, outgoing, onJumpTo, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
+            }
+            if (message.retracted) {
+                Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Block, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.m3_message_deleted), fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyLarge)
+                }
+            } else if (hidden) {
+                SpoilerCover(message.spoiler.orEmpty(), Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp))
+            } else when (message.kind) {
                 MessageKind.IMAGE, MessageKind.VIDEO -> MediaContent(message, shape, callbacks)
                 MessageKind.FILE, MessageKind.AUDIO -> FileContent(message)
                 MessageKind.DOWNLOAD -> DownloadContent(message, callbacks)
@@ -789,7 +902,7 @@ private fun Bubble(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
-                else -> RichText(message.body, outgoing, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+                else -> RichText(message.body, outgoing, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), message.mentions)
             }
             MetaLine(message, Modifier.align(Alignment.End).padding(start = 16.dp, end = 12.dp, bottom = 8.dp, top = 2.dp))
         }
@@ -799,12 +912,15 @@ private fun Bubble(
 private val urlRegex = Regex("""(https?://|xmpp:|geo:)[^\s<>"]+""", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modifier) {
+private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modifier, mentions: List<IntRange> = emptyList()) {
     val linkColor = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
     val quoteColor = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val mentionBackground = if (outgoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer
+    val mentionColor = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer
     val annotated =
-        remember(body, linkColor, quoteColor) {
+        remember(body, linkColor, quoteColor, mentions) {
             buildAnnotatedString {
+                val plain = body.lines().none { it.startsWith(">") }
                 body.lines().forEachIndexed { index, line ->
                     if (index > 0) append('\n')
                     if (line.startsWith(">")) {
@@ -825,6 +941,15 @@ private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modif
                             cursor = match.range.last + 1
                         }
                         append(line.substring(cursor))
+                    }
+                }
+                if (plain) {
+                    mentions.filter { it.last < body.length }.forEach { range ->
+                        addStyle(
+                            SpanStyle(background = mentionBackground, color = mentionColor, fontWeight = FontWeight.SemiBold),
+                            range.first,
+                            range.last + 1,
+                        )
                     }
                 }
             }
@@ -1026,13 +1151,51 @@ private fun Composer(
     editing: Boolean,
     enabled: Boolean,
     onTextChange: (String) -> Unit,
+    replyTo: MessageItem?,
+    onCancelReply: () -> Unit,
+    spoiler: Boolean,
+    onToggleSpoiler: () -> Unit,
+    mentionCandidates: List<MentionCandidate>,
+    onPickMention: (MentionCandidate, String) -> Unit,
     onSend: () -> Unit,
     onCancelEdit: () -> Unit,
     callbacks: ChatCallbacks,
 ) {
     var attachOpen by rememberSaveable { mutableStateOf(false) }
+    val mentionQuery = remember(text) { Regex("""(?:^|\s)@([^\s@]*)$""").find(text)?.groupValues?.get(1) }
+    val suggestions =
+        remember(mentionQuery, mentionCandidates) {
+            if (mentionQuery == null) {
+                emptyList()
+            } else {
+                mentionCandidates.filter { it.nick.startsWith(mentionQuery, ignoreCase = true) }.take(MAX_SUGGESTIONS)
+            }
+        }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.navigationBarsPadding().imePadding()) {
+            AnimatedVisibility(suggestions.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                MentionSuggestions(suggestions) { candidate ->
+                    val replaced = text.substring(0, text.length - (mentionQuery?.length ?: 0)) + candidate.nick + " "
+                    onPickMention(candidate, replaced)
+                }
+            }
+            AnimatedVisibility(replyTo != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                val target = replyTo
+                if (target != null) ReplyBanner(target, onCancelReply)
+            }
+            AnimatedVisibility(spoiler, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.m3_sending_spoiler),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onToggleSpoiler) { Icon(Icons.Rounded.Close, stringResource(R.string.m3_cancel)) }
+                }
+            }
             AnimatedVisibility(editing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -1048,6 +1211,11 @@ private fun Composer(
             }
             if (attachOpen) {
                 AttachSheet(
+                    spoiler = spoiler,
+                    onToggleSpoiler = {
+                        attachOpen = false
+                        onToggleSpoiler()
+                    },
                     onDismiss = { attachOpen = false },
                     onPick = { action ->
                         attachOpen = false
@@ -1125,7 +1293,13 @@ private fun Composer(
 }
 
 @Composable
-private fun AttachSheet(onDismiss: () -> Unit, onPick: (() -> Unit) -> Unit, callbacks: ChatCallbacks) {
+private fun AttachSheet(
+    spoiler: Boolean,
+    onToggleSpoiler: () -> Unit,
+    onDismiss: () -> Unit,
+    onPick: (() -> Unit) -> Unit,
+    callbacks: ChatCallbacks,
+) {
     val options =
         listOf(
             Triple(Icons.Rounded.Image, R.string.m3_gallery, callbacks.onPickMedia),
@@ -1143,6 +1317,16 @@ private fun AttachSheet(onDismiss: () -> Unit, onPick: (() -> Unit) -> Unit, cal
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
             ) { Text(stringResource(label)) }
         }
+        Spacer(Modifier.height(12.dp))
+        SegmentedListItem(
+            onClick = onToggleSpoiler,
+            shapes = ListItemDefaults.segmentedShapes(0, 1),
+            colors = segmentedContainerColors(),
+            leadingContent = { Icon(Icons.Rounded.VisibilityOff, null) },
+            supportingContent = { Text(stringResource(R.string.m3_spoiler_summary)) },
+            trailingContent = { Switch(checked = spoiler, onCheckedChange = null) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) { Text(stringResource(R.string.m3_spoiler)) }
     }
 }
 
@@ -1158,6 +1342,8 @@ private fun MessageActionsSheet(
     onRetry: () -> Unit,
     onDownload: () -> Unit,
     onOpen: () -> Unit,
+    onReply: () -> Unit,
+    onRetract: () -> Unit,
 ) {
     val context = LocalContext.current
     val quick = remember { RecentReactions.get(context).take(QUICK_REACTIONS) }
@@ -1192,6 +1378,7 @@ private fun MessageActionsSheet(
             Spacer(Modifier.height(8.dp))
             val actions =
                 buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, Int, () -> Unit>> {
+                    add(Triple(Icons.AutoMirrored.Rounded.Reply, R.string.m3_reply, onReply))
                     if (message.kind == MessageKind.TEXT || message.kind == MessageKind.EMOJI) {
                         add(Triple(Icons.Rounded.ContentCopy, R.string.m3_copy, onCopy))
                     }
@@ -1202,6 +1389,7 @@ private fun MessageActionsSheet(
                     if (message.kind == MessageKind.DOWNLOAD) add(Triple(Icons.Rounded.Download, R.string.m3_download, onDownload))
                     if (message.attachment?.path != null) add(Triple(Icons.AutoMirrored.Rounded.InsertDriveFile, R.string.m3_open, onOpen))
                     add(Triple(Icons.Rounded.AddReaction, R.string.m3_react, { picker = true }))
+                    if (message.retractable) add(Triple(Icons.Rounded.DeleteForever, R.string.m3_delete_for_everyone, onRetract))
                 }
             actions.forEachIndexed { index, (icon, label, action) ->
                 SegmentedListItem(
@@ -1215,6 +1403,154 @@ private fun MessageActionsSheet(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
                 ) { Text(stringResource(label)) }
             }
+        }
+    }
+}
+
+private const val HIGHLIGHT_MS = 1600L
+private const val MAX_SUGGESTIONS = 5
+private val ReplyThreshold = 72.dp
+
+/** Ranges of every "@nick" (without the @) of the picked mention candidates in [text]. */
+private fun mentionRanges(text: String, picked: List<MentionCandidate>): List<Pair<IntRange, String>> =
+    picked.flatMap { candidate ->
+        Regex("@" + Regex.escape(candidate.nick) + "(?![\\p{L}\\p{N}_])").findAll(text).map { match ->
+            (match.range.first + 1)..match.range.last to candidate.uri
+        }.toList()
+    }
+
+/**
+ * Swipe a message towards the centre to reply. The bubble follows the finger, a reply icon grows
+ * in as the threshold nears, and it springs back with the expressive spatial spec on release.
+ */
+@Composable
+private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val threshold = with(density) { ReplyThreshold.toPx() }
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var armed by remember { mutableStateOf(false) }
+    val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    Box(
+        modifier.draggable(
+            enabled = enabled,
+            orientation = Orientation.Horizontal,
+            state =
+                rememberDraggableState { delta ->
+                    val next = (offset.value + delta).coerceIn(0f, threshold * 1.4f)
+                    scope.launch { offset.snapTo(next) }
+                    val nowArmed = next >= threshold
+                    if (nowArmed && !armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    armed = nowArmed
+                },
+            onDragStopped = {
+                if (armed) onReply()
+                armed = false
+                scope.launch { offset.animateTo(0f, spring) }
+            },
+        ),
+    ) {
+        val progress = (offset.value / threshold).coerceIn(0f, 1f)
+        Box(
+            Modifier.align(Alignment.CenterStart)
+                .padding(start = 12.dp)
+                .size(36.dp)
+                .graphicsLayer {
+                    alpha = progress
+                    scaleX = 0.6f + 0.4f * progress
+                    scaleY = 0.6f + 0.4f * progress
+                }
+                .background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie6Sided.toShape()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        Box(Modifier.graphicsLayer { translationX = offset.value }) { content() }
+    }
+}
+
+/** The quoted original at the top of a reply bubble; tap to jump to it. */
+@Composable
+private fun ReplyStrip(reply: ReplyPreview, outgoing: Boolean, onJumpTo: (String) -> Unit, modifier: Modifier = Modifier) {
+    val accent = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val container =
+        if (outgoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(
+        modifier
+            .widthIn(min = 160.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(container)
+            .clickable(enabled = reply.targetUuid != null) { reply.targetUuid?.let(onJumpTo) }
+            .height(IntrinsicSize.Min),
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(reply.author, style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(reply.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Above the composer while replying: who and what is being answered. */
+@Composable
+private fun ReplyBanner(target: MessageItem, onCancel: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    target.sender ?: stringResource(if (target.outgoing) R.string.m3_you else R.string.m3_reply),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    if (target.kind == MessageKind.TEXT || target.kind == MessageKind.EMOJI) target.body else stringResource(R.string.m3_attachment),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.m3_cancel)) }
+        }
+    }
+}
+
+/** The cover of an unrevealed XEP-0382 spoiler. */
+@Composable
+private fun SpoilerCover(hint: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).background(androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.14f), MaterialShapes.Gem.toShape()),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                hint.ifEmpty { stringResource(R.string.m3_spoiler) },
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(stringResource(R.string.m3_tap_to_reveal), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** @-mention autocomplete: matching participants above the composer. */
+@Composable
+private fun MentionSuggestions(suggestions: List<MentionCandidate>, onPick: (MentionCandidate) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        suggestions.forEachIndexed { index, candidate ->
+            SegmentedListItem(
+                onClick = { onPick(candidate) },
+                shapes = ListItemDefaults.segmentedShapes(index, suggestions.size),
+                colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                leadingContent = { Avatar(candidate.avatar, candidate.nick, candidate.color, size = 32.dp) },
+            ) { Text(candidate.nick) }
         }
     }
 }

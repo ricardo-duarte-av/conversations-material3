@@ -64,7 +64,16 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
     // ---- chat --------------------------------------------------------------------------------
 
     /** Sends [text]; returns true if the composer should be cleared. */
-    fun sendText(uuid: String, text: String): Boolean {
+    fun sendText(uuid: String, text: String): Boolean = sendText(uuid, text, OutgoingExtras())
+
+    /** Reply target, spoiler hint and mention ranges to attach to an outgoing message. */
+    data class OutgoingExtras(
+        val replyToUuid: String? = null,
+        val spoiler: String? = null,
+        val mentions: List<Pair<IntRange, String>> = emptyList(),
+    )
+
+    fun sendText(uuid: String, text: String, extras: OutgoingExtras): Boolean {
         val service = service ?: return false
         val conversation = conversation(uuid) ?: return false
         val body = text.trim()
@@ -81,6 +90,7 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         if (correcting == null) {
             message = Message(conversation, body, conversation.nextEncryption)
             Message.configurePrivateMessage(message)
+            applyExtras(conversation, message, text, body, extras)
         } else {
             message = correcting
             val messageUuid = message.uuid
@@ -92,6 +102,70 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         saveDraft(uuid, "")
         bridge.invalidate()
         return true
+    }
+
+    private fun applyExtras(conversation: Conversation, message: Message, raw: String, body: String, extras: OutgoingExtras) {
+        extras.replyToUuid?.let { target ->
+            val original = conversation.findMessageWithUuid(target)
+            if (original != null) {
+                val group = conversation.mode == Conversational.MODE_MULTI && !message.isPrivateMessage
+                val id = if (group) original.serverMsgId else original.remoteMsgId ?: original.uuid
+                val author =
+                    if (group) {
+                        original.counterpart
+                    } else if (original.status == Message.STATUS_RECEIVED) {
+                        original.counterpart?.asBareJid()
+                    } else {
+                        conversation.account.jid.asBareJid()
+                    }
+                if (id != null) message.setReplyTo(id, author)
+            }
+        }
+        if (extras.spoiler != null) message.spoiler = extras.spoiler
+        if (extras.mentions.isNotEmpty()) {
+            // ranges refer to the untrimmed text; convert them to code points of the trimmed body
+            val offset = raw.indexOf(body).coerceAtLeast(0)
+            message.mentions =
+                extras.mentions.mapNotNull { (range, uri) ->
+                    val start = range.first - offset
+                    val end = range.last + 1 - offset
+                    if (start < 0 || end > body.length || start >= end) {
+                        null
+                    } else {
+                        eu.siacs.conversations.entities.Mention(body.codePointCount(0, start), body.codePointCount(0, end), uri)
+                    }
+                }
+        }
+    }
+
+    /** XEP-0424: deletes one of our messages for everyone. */
+    fun retract(uuid: String, messageUuid: String) {
+        val conversation = conversation(uuid) ?: return
+        val message = conversation.findMessageWithUuid(messageUuid) ?: return
+        val connection = conversation.account.xmppConnection ?: return
+        if (!connection.getManager(eu.siacs.conversations.xmpp.manager.ModerationManager::class.java).retract(message)) {
+            toast(R.string.m3_retract_failed)
+        }
+        bridge.invalidate()
+    }
+
+    /** Group participants offered by @-mention autocomplete. */
+    fun mentionCandidates(uuid: String): List<eu.siacs.conversations.m3.model.MentionCandidate> {
+        val conversation = conversation(uuid) ?: return emptyList()
+        if (conversation.mode != Conversational.MODE_MULTI) return emptyList()
+        val room = conversation.jid.asBareJid()
+        return conversation.mucOptions.users
+            .filter { user -> user.resource() != null && user.fullJid != null && !conversation.mucOptions.isSelf(user.fullJid) }
+            .map { user ->
+                val nick = user.resource()
+                eu.siacs.conversations.m3.model.MentionCandidate(
+                    nick = nick,
+                    uri = "xmpp:" + (user.realJid?.asBareJid()?.toString() ?: "$room/$nick"),
+                    avatar = null,
+                    color = eu.siacs.conversations.utils.UIHelper.getColorForName(nick),
+                )
+            }
+            .sortedBy { it.nick.lowercase() }
     }
 
     private fun launchTrustIfNeeded(conversation: Conversation): Boolean {

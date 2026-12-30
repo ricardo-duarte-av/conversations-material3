@@ -289,8 +289,63 @@ object Mappers {
             progress = progress,
             reactions = reactions,
             error = if (message.status == Message.STATUS_SEND_FAILED) message.errorMessage else null,
-            correctable = outgoing && message.isEditable,
+            correctable = outgoing && message.isEditable && !message.isRetracted,
+            replyTo = replyPreview(context, message),
+            retracted = message.isRetracted,
+            retractable = outgoing && !message.isRetracted && message.status != Message.STATUS_SEND_FAILED &&
+                (!isGroup || message.serverMsgId != null),
+            spoiler = message.spoiler,
+            mentions = mentionRanges(message),
+            mentionsMe = mentionsMe(message),
         )
+    }
+
+    /** Finds the original of a XEP-0461 reply among loaded messages. */
+    private fun replyPreview(context: Context, message: Message): ReplyPreview? {
+        val id = message.replyToId ?: return null
+        val conversation = message.conversation as? Conversation ?: return null
+        val original = conversation.findMessageWithServerMsgId(id) ?: conversation.findMessageWithUuidOrRemoteId(id, null, null)
+        if (original == null) {
+            val author = message.replyToJid?.let { jid -> jid.resource ?: jid.local } ?: ""
+            return ReplyPreview(null, author, context.getString(R.string.m3_reply_unavailable))
+        }
+        val author =
+            if (original.status != Message.STATUS_RECEIVED) {
+                context.getString(R.string.m3_you)
+            } else {
+                UIHelper.getMessageDisplayName(original)
+            }
+        val text =
+            when {
+                original.isRetracted -> context.getString(R.string.m3_message_deleted)
+                original.isFileOrImage -> context.getString(R.string.m3_attachment)
+                else -> original.body.orEmpty().lineSequence().filterNot { it.startsWith(">") }.joinToString(" ").take(160)
+            }
+        return ReplyPreview(original.uuid, author, text)
+    }
+
+    /** XEP-0372 ranges converted from code points to UTF-16 indices of the body. */
+    private fun mentionRanges(message: Message): List<IntRange> {
+        val body = message.body ?: return emptyList()
+        val length = body.codePointCount(0, body.length)
+        return message.mentions.mapNotNull { mention ->
+            if (mention.begin < 0 || mention.end > length || mention.begin >= mention.end) return@mapNotNull null
+            val start = body.offsetByCodePoints(0, mention.begin)
+            val end = body.offsetByCodePoints(0, mention.end)
+            start until end
+        }
+    }
+
+    private fun mentionsMe(message: Message): Boolean {
+        if (message.status != Message.STATUS_RECEIVED) return false
+        val conversation = message.conversation as? Conversation ?: return false
+        val account = conversation.account.jid.asBareJid().toString()
+        val ownNick = if (conversation.mode == Conversational.MODE_MULTI) conversation.mucOptions.actualNick else null
+        val room = conversation.jid.asBareJid().toString()
+        return message.mentions.any { mention ->
+            val target = mention.uri.removePrefix("xmpp:").substringBefore('?')
+            target.equals(account, ignoreCase = true) || (ownNick != null && target == "$room/$ownNick")
+        }
     }
 
     /** Messages of a conversation, oldest first. */

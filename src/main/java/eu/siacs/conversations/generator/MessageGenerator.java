@@ -1,5 +1,10 @@
 package eu.siacs.conversations.generator;
 
+import eu.siacs.conversations.entities.Mention;
+import im.conversations.android.xmpp.model.reference.Reference;
+import im.conversations.android.xmpp.model.reply.Reply;
+import im.conversations.android.xmpp.model.spoiler.Spoiler;
+
 import eu.siacs.conversations.crypto.axolotl.AxolotlService;
 import eu.siacs.conversations.crypto.axolotl.XmppAxolotlMessage;
 import eu.siacs.conversations.entities.Account;
@@ -67,7 +72,50 @@ public class MessageGenerator extends AbstractGenerator {
         if (message.edited()) {
             packet.addExtension(new Replace(message.getMessageId()));
         }
+        if (message.getReplyToId() != null) {
+            packet.addExtension(new Reply(message.getReplyToJid(), message.getReplyToId()));
+        }
+        if (message.getSpoiler() != null) {
+            packet.addExtension(new Spoiler(message.getSpoiler()));
+        }
         return packet;
+    }
+
+    /**
+     * The XEP-0428 fallback quote ("> original\n") older clients show for a XEP-0461 reply, or
+     * null when the original message is unknown.
+     */
+    private static String replyQuote(final Message message) {
+        final var id = message.getReplyToId();
+        if (id == null || !(message.getConversation() instanceof Conversation conversation)) {
+            return null;
+        }
+        Message original = conversation.findMessageWithServerMsgId(id);
+        if (original == null) {
+            original = conversation.findMessageWithUuidOrRemoteId(id, null, null);
+        }
+        if (original == null || original.isFileOrImage() || original.getBody() == null) {
+            return null;
+        }
+        final var quote = new StringBuilder();
+        for (final String line : original.getBody().split("\n")) {
+            if (line.startsWith(">")) {
+                continue; // don't nest earlier quotes
+            }
+            quote.append("> ").append(line).append('\n');
+        }
+        return quote.length() == 0 ? null : quote.toString();
+    }
+
+    /** XEP-0372 mention references, shifted by the length (in code points) of a prefix. */
+    private static void addMentions(
+            final im.conversations.android.xmpp.model.stanza.Message packet,
+            final Message message,
+            final int shift) {
+        for (final Mention mention : message.getMentions()) {
+            packet.addExtension(
+                    Reference.mention(mention.begin + shift, mention.end + shift, mention.uri));
+        }
     }
 
     public im.conversations.android.xmpp.model.stanza.Message generateAxolotlChat(
@@ -78,6 +126,7 @@ public class MessageGenerator extends AbstractGenerator {
         }
         packet.setAxolotlMessage(axolotlMessage.toElement());
         packet.setBody(OMEMO_FALLBACK_MESSAGE);
+        addMentions(packet, message, 0);
         packet.addExtension(new Store());
         packet.addChild("encryption", "urn:xmpp:eme:0")
                 .setAttribute("name", "OMEMO")
@@ -123,7 +172,18 @@ public class MessageGenerator extends AbstractGenerator {
             fileSharing.addExtension(new Sources()).addExtension(new UrlData(fileParams.url));
             packet.addExtension(new Fallback(FileSharing.class, new Body()));
         } else {
-            content = message.getBody();
+            final var quote = replyQuote(message);
+            if (quote != null) {
+                content = quote + message.getBody();
+                final int quoteLength = quote.codePointCount(0, quote.length());
+                final var range = new Body();
+                range.setRange(0, quoteLength);
+                packet.addExtension(new Fallback(Reply.class, range));
+                addMentions(packet, message, quoteLength);
+            } else {
+                content = message.getBody();
+                addMentions(packet, message, 0);
+            }
         }
         packet.setBody(content);
         return packet;

@@ -95,6 +95,17 @@ public class Message extends AbstractEntity
     public static final String DELETED = "deleted";
     public static final String OCCUPANT_ID = "occupantId";
     public static final String REACTIONS = "reactions";
+    // XEP-0461 reply target: the referenced message's id and author
+    public static final String REPLY_TO_ID = "replyToId";
+    public static final String REPLY_TO_JID = "replyToJid";
+    // XEP-0424 retraction tombstone
+    public static final String RETRACTED = "retracted";
+    // XEP-0382 spoiler hint; null when the message is not a spoiler
+    public static final String SPOILER = "spoiler";
+    // XEP-0372 mention references, as JSON
+    public static final String MENTIONS = "mentions";
+    // XEP-0446 file metadata incl. XEP-0264 thumbnails, as JSON
+    public static final String FILE_METADATA = "fileMetadata";
     public static final String ME_COMMAND = "/me ";
 
     public static final String ERROR_MESSAGE_CANCELLED = "eu.siacs.conversations.cancelled";
@@ -127,6 +138,12 @@ public class Message extends AbstractEntity
     private final Set<ReadByMarker> readByMarkers = new CopyOnWriteArraySet<>();
     private String occupantId;
     private Collection<Reaction> reactions = Collections.emptyList();
+    private String replyToId = null;
+    private Jid replyToJid = null;
+    private boolean retracted = false;
+    private String spoiler = null;
+    private List<Mention> mentions = Collections.emptyList();
+    private FileMetadata fileMetadata = null;
 
     private Boolean isGeoUri = null;
     private Boolean isEmojisOnly = null;
@@ -263,7 +280,8 @@ public class Message extends AbstractEntity
 
     public static Message fromCursor(
             final Context context, final Cursor cursor, final Conversation conversation) {
-        return new Message(
+        final var message =
+                new Message(
                 conversation,
                 cursor.getString(cursor.getColumnIndexOrThrow(UUID)),
                 cursor.getString(cursor.getColumnIndexOrThrow(CONVERSATION)),
@@ -290,6 +308,24 @@ public class Message extends AbstractEntity
                 cursor.getString(cursor.getColumnIndexOrThrow(BODY_LANGUAGE)),
                 cursor.getString(cursor.getColumnIndexOrThrow(OCCUPANT_ID)),
                 Reaction.fromString(cursor.getString(cursor.getColumnIndexOrThrow(REACTIONS))));
+        message.readExtras(cursor);
+        return message;
+    }
+
+    /** Reads the columns added in schema 56 (replies, retraction, spoilers, mentions, metadata). */
+    protected void readExtras(final Cursor cursor) {
+        this.replyToId = optString(cursor, REPLY_TO_ID);
+        this.replyToJid = fromString(optString(cursor, REPLY_TO_JID));
+        final int retractedIndex = cursor.getColumnIndex(RETRACTED);
+        this.retracted = retractedIndex >= 0 && cursor.getInt(retractedIndex) > 0;
+        this.spoiler = optString(cursor, SPOILER);
+        this.mentions = Mention.fromString(optString(cursor, MENTIONS));
+        this.fileMetadata = FileMetadata.fromString(optString(cursor, FILE_METADATA));
+    }
+
+    private static String optString(final Cursor cursor, final String column) {
+        final int index = cursor.getColumnIndex(column);
+        return index < 0 ? null : cursor.getString(index);
     }
 
     protected static StorageLocation storageLocationFromCursor(
@@ -376,7 +412,59 @@ public class Message extends AbstractEntity
         values.put(BODY_LANGUAGE, bodyLanguage);
         values.put(OCCUPANT_ID, occupantId);
         values.put(REACTIONS, Reaction.toString(this.reactions));
+        values.put(REPLY_TO_ID, replyToId);
+        values.put(REPLY_TO_JID, replyToJid == null ? null : replyToJid.toString());
+        values.put(RETRACTED, retracted ? 1 : 0);
+        values.put(SPOILER, spoiler);
+        values.put(MENTIONS, Mention.toString(mentions));
+        values.put(FILE_METADATA, fileMetadata == null ? null : fileMetadata.toString());
         return values;
+    }
+
+    public String getReplyToId() {
+        return replyToId;
+    }
+
+    public Jid getReplyToJid() {
+        return replyToJid;
+    }
+
+    public void setReplyTo(final String id, final Jid jid) {
+        this.replyToId = id;
+        this.replyToJid = jid;
+    }
+
+    public boolean isRetracted() {
+        return retracted;
+    }
+
+    public void setRetracted(final boolean retracted) {
+        this.retracted = retracted;
+    }
+
+    /** The spoiler hint (possibly empty) or null when this message is not marked as a spoiler. */
+    public String getSpoiler() {
+        return spoiler;
+    }
+
+    public void setSpoiler(final String spoiler) {
+        this.spoiler = spoiler;
+    }
+
+    public List<Mention> getMentions() {
+        return mentions;
+    }
+
+    public void setMentions(final List<Mention> mentions) {
+        this.mentions = mentions == null ? Collections.emptyList() : mentions;
+    }
+
+    public FileMetadata getFileMetadata() {
+        return fileMetadata;
+    }
+
+    public void setFileMetadata(final FileMetadata fileMetadata) {
+        this.fileMetadata = fileMetadata;
     }
 
     public String getConversationUuid() {

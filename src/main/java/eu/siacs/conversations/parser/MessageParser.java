@@ -58,6 +58,10 @@ import im.conversations.android.xmpp.model.oob.OutOfBandData;
 import im.conversations.android.xmpp.model.pubsub.event.Event;
 import im.conversations.android.xmpp.model.reactions.Reactions;
 import im.conversations.android.xmpp.model.retraction.Retract;
+import im.conversations.android.xmpp.model.reply.Reply;
+import im.conversations.android.xmpp.model.spoiler.Spoiler;
+import im.conversations.android.xmpp.model.reference.Reference;
+import eu.siacs.conversations.entities.Mention;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -529,6 +533,7 @@ public class MessageParser extends AbstractParser
                 }
             }
             message.markable = packet.hasExtension(Markable.class);
+            applyMessageExtensions(packet, message);
             if (conversationMultiMode) {
                 final var mucOptions =
                         getManager(MultiUserChatManager.class).getOrCreateState(conversation);
@@ -814,6 +819,12 @@ public class MessageParser extends AbstractParser
                     && originalFrom != null
                     && originalFrom.isBareJid()) {
                 getManager(ModerationManager.class).handleRetraction(original);
+            } else if (packet.hasExtension(Retract.class)
+                    && packet.getExtension(Retract.class).getModerated() == null) {
+                // XEP-0424: the author retracts their own message
+                getManager(ModerationManager.class)
+                        .handleUserRetraction(
+                                packet, counterpart, status != Message.STATUS_RECEIVED, query);
             }
 
             // end no body
@@ -870,5 +881,43 @@ public class MessageParser extends AbstractParser
             return new Pair<>(forwardedMessage, timestamp);
         }
         return null;
+    }
+
+    /**
+     * Reads XEP-0461 replies (stripping their XEP-0428 fallback quote), XEP-0382 spoilers and
+     * XEP-0372 mention references into the message.
+     */
+    private static void applyMessageExtensions(
+            final im.conversations.android.xmpp.model.stanza.Message packet,
+            final Message message) {
+        final var reply = packet.getOnlyExtension(Reply.class);
+        if (reply != null && reply.getId() != null) {
+            message.setReplyTo(reply.getId(), reply.getTo());
+            final var range = Fallback.get(packet, Reply.class, Body.class);
+            final var body = message.getBody();
+            final boolean plaintext =
+                    message.getEncryption() == Message.ENCRYPTION_NONE
+                            || message.getEncryption() == Message.ENCRYPTION_AXOLOTL;
+            if (range.isPresent() && body != null && plaintext && !message.isOOb()) {
+                final var stripped = range.get().strip(body);
+                if (!stripped.trim().isEmpty()) {
+                    message.setBody(stripped.replaceFirst("^\\s*\\n", ""));
+                }
+            }
+        }
+        final var spoiler = packet.getOnlyExtension(Spoiler.class);
+        if (spoiler != null) {
+            message.setSpoiler(spoiler.getHint());
+        }
+        final var mentions = new java.util.ArrayList<Mention>();
+        for (final var reference : packet.getExtensions(Reference.class)) {
+            if (Reference.TYPE_MENTION.equals(reference.getType())
+                    && reference.getUri() != null
+                    && reference.getBegin() >= 0
+                    && reference.getEnd() > reference.getBegin()) {
+                mentions.add(new Mention(reference.getBegin(), reference.getEnd(), reference.getUri()));
+            }
+        }
+        message.setMentions(mentions);
     }
 }

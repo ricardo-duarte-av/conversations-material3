@@ -76,7 +76,26 @@ data class MessageItem(
     val reactions: List<Reaction> = emptyList(),
     val error: String? = null,
     val correctable: Boolean = false,
+    /** XEP-0461: the message this one answers. */
+    val replyTo: ReplyPreview? = null,
+    /** XEP-0424: the author deleted this message for everyone. */
+    val retracted: Boolean = false,
+    /** XEP-0424: whether "Delete for everyone" is offered. */
+    val retractable: Boolean = false,
+    /** XEP-0382: the spoiler hint (possibly empty), or null when not a spoiler. */
+    val spoiler: String? = null,
+    /** XEP-0372: character ranges of [body] that mention someone. */
+    val mentions: List<IntRange> = emptyList(),
+    val mentionsMe: Boolean = false,
 )
+
+/** The quoted strip shown on a reply: who wrote the original and what it said. */
+@Immutable
+data class ReplyPreview(val targetUuid: String?, val author: String, val text: String)
+
+/** A participant offered by @-mention autocomplete. */
+@Immutable
+data class MentionCandidate(val nick: String, val uri: String, val avatar: AvatarKey?, val color: Int)
 
 @Immutable
 data class ChatHeader(

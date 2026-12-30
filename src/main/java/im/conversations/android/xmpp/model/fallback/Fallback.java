@@ -57,12 +57,25 @@ public class Fallback extends Extension {
 
     public sealed interface Range permits StartEndRange, FullRange {
         boolean isEntire(final LocalizedContent content);
+
+        /** The content with the fallback range (counted in code points) removed. */
+        String strip(final String content);
     }
 
     private record StartEndRange(int start, int end) implements Range {
         @Override
         public boolean isEntire(final LocalizedContent content) {
             return start == 0 && end >= content.content.length() - 1;
+        }
+
+        @Override
+        public String strip(final String content) {
+            final int length = content.codePointCount(0, content.length());
+            final int from = Math.max(0, Math.min(start, length));
+            final int to = Math.max(from, Math.min(end, length));
+            final int fromIndex = content.offsetByCodePoints(0, from);
+            final int toIndex = content.offsetByCodePoints(0, to);
+            return content.substring(0, fromIndex) + content.substring(toIndex);
         }
     }
 
@@ -72,12 +85,22 @@ public class Fallback extends Extension {
         public boolean isEntire(LocalizedContent content) {
             return true;
         }
+
+        @Override
+        public String strip(final String content) {
+            return "";
+        }
     }
 
     public abstract static sealed class Element extends Extension permits Body, Subject {
 
         public Element(Class<? extends Extension> clazz) {
             super(clazz);
+        }
+
+        public void setRange(final int start, final int end) {
+            this.setAttribute("start", start);
+            this.setAttribute("end", end);
         }
 
         public Range getRange() {
