@@ -473,7 +473,7 @@ private fun ThemePreview() {
             Spacer(Modifier.size(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Text("Hey! 👋", Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text(stringResource(R.string.m3_preview_incoming), Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                 }
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -481,7 +481,7 @@ private fun ThemePreview() {
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.align(Alignment.End),
                 ) {
-                    Text("Looking expressive ✨", Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text(stringResource(R.string.m3_preview_outgoing), Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                 }
             }
         }

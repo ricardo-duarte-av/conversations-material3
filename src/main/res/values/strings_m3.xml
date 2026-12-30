@@ -110,7 +110,7 @@
     <string name="m3_media_settings">Media &amp; storage</string>
     <string name="m3_media_settings_summary">Downloads, compression, recordings</string>
     <string name="m3_connection">Connection</string>
-    <string name="m3_connection_summary">Tor, custom hosts, channel discovery</string>
+    <string name="m3_connection_summary">Stay connected, Tor, custom hosts, channel discovery</string>
     <string name="m3_chats_settings">Chats</string>
     <string name="m3_chats_settings_summary">Enter key, corrections, scrolling</string>
     <string name="m3_advanced_settings">All settings</string>
@@ -351,4 +351,7 @@
     <string name="m3_stay_connected_on">Keeps a permanent connection with a persistent notification. Messages, group mentions and calls arrive instantly; uses more battery.</string>
     <string name="m3_stay_connected_off_push">Push wakes the app for new messages. Saves battery, but group chats only notify while your server still holds the session.</string>
     <string name="m3_stay_connected_off_no_push">Push is not set up: without a permanent connection, messages may arrive late.</string>
+    <string name="m3_new_conversation">New conversation</string>
+    <string name="m3_preview_incoming">Hey! 👋</string>
+    <string name="m3_preview_outgoing">Looking expressive ✨</string>
 </resources>

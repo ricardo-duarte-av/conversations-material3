@@ -88,6 +88,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -323,6 +324,7 @@ fun ChatListScreen(
             }
         },
         floatingActionButton = {
+            val newConversationLabel = stringResource(R.string.m3_new_conversation)
             FloatingActionButtonMenu(
                 expanded = fabExpanded,
                 button = {
@@ -330,7 +332,7 @@ fun ChatListScreen(
                         checked = fabExpanded,
                         onCheckedChange = { fabExpanded = it },
                         modifier =
-                            Modifier.semantics { contentDescription = "New conversation" }
+                            Modifier.semantics { contentDescription = newConversationLabel }
                                 .graphicsLayer {
                                     val visible = if (fabVisible || fabExpanded) 1f else 0f
                                     alpha = visible
@@ -637,17 +639,22 @@ private fun ChatTrailing(chat: ChatSummary) {
 }
 
 @Composable
-fun DeliveryIcon(delivery: Delivery, modifier: Modifier = Modifier) {
-    val (icon, tint) =
+fun DeliveryIcon(
+    delivery: Delivery,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    readTint: Color = MaterialTheme.colorScheme.primary,
+) {
+    val (icon, color) =
         when (delivery) {
-            Delivery.PENDING -> Icons.Rounded.Schedule to MaterialTheme.colorScheme.onSurfaceVariant
-            Delivery.SENT -> Icons.Rounded.Done to MaterialTheme.colorScheme.onSurfaceVariant
-            Delivery.RECEIVED -> Icons.Rounded.DoneAll to MaterialTheme.colorScheme.onSurfaceVariant
-            Delivery.READ -> Icons.Rounded.DoneAll to MaterialTheme.colorScheme.primary
+            Delivery.PENDING -> Icons.Rounded.Schedule to tint
+            Delivery.SENT -> Icons.Rounded.Done to tint
+            Delivery.RECEIVED -> Icons.Rounded.DoneAll to tint
+            Delivery.READ -> Icons.Rounded.DoneAll to readTint
             Delivery.FAILED -> Icons.Rounded.ErrorOutline to MaterialTheme.colorScheme.error
             Delivery.NONE -> return
         }
-    Icon(icon, null, modifier, tint = tint)
+    Icon(icon, null, modifier, tint = color)
 }
 
 @Composable

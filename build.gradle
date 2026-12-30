@@ -172,9 +172,10 @@ android {
 
     splits {
         abi {
-            // single universal APK for the M3 nightly builds
+            // per-ABI APKs (the arm64 one is the nightly; native WebRTC/Conscrypt libs dominate the
+            // size) plus a universal APK for other devices
             universalApk = true
-            enable = false
+            enable = true
             reset()
             //noinspection ChromeOsAbiSupport
             include(abiCodes.keySet() as String[])

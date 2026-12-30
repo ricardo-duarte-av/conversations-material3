@@ -1094,7 +1094,16 @@ private fun MetaLine(message: MessageItem, modifier: Modifier = Modifier) {
         message.attachment?.sizeLabel?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = tint) }
         Text(message.timeLabel, style = MaterialTheme.typography.labelSmall, color = tint)
         if (message.outgoing) {
-            DeliveryIcon(message.delivery, Modifier.size(14.dp))
+            // ticks take the bubble's own content colour; "read" switches to the tone that
+            // contrasts with the bubble (inversePrimary on primary bubbles, primary on tonal ones)
+            val onPrimaryBubble =
+                LocalThemePrefs.current.colorfulBubbles && message.error == null && !message.retracted && message.kind != MessageKind.EMOJI
+            DeliveryIcon(
+                message.delivery,
+                Modifier.size(14.dp),
+                tint = tint,
+                readTint = if (onPrimaryBubble) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

@@ -134,10 +134,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          APK=$(ls apk/*.apk | head -1)
-          cp "$APK" conversations-m3-nightly.apk
+          ls -l apk
+          cp "$(ls apk/*arm64-v8a*.apk | head -1)" conversations-m3-nightly.apk
+          cp "$(ls apk/*universal*.apk | head -1)" conversations-m3-nightly-universal.apk
           gh release delete nightly --yes --cleanup-tag || true
-          gh release create nightly conversations-m3-nightly.apk \
+          gh release create nightly conversations-m3-nightly.apk conversations-m3-nightly-universal.apk \
             --latest --target "$GITHUB_SHA" \
             --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" \
-            --notes "Automated nightly build of Conversations M3 from ${GITHUB_SHA}."
+            --notes "Automated nightly build of Conversations M3 from ${GITHUB_SHA}. conversations-m3-nightly.apk is for 64-bit ARM phones (almost all current devices); the universal APK runs everywhere."
