@@ -345,4 +345,6 @@
     <string name="m3_blocklist_empty">You are not blocking anyone.</string>
     <string name="m3_blocklist_address">XMPP address or domain</string>
     <string name="m3_joining_hint">The first visit to another server can take a minute.</string>
+    <string name="m3_pref_omemo2">OMEMO 2</string>
+    <string name="m3_pref_omemo2_summary">Use the newer OMEMO version (XEP-0384 v0.8+) with contacts that support it, OMEMO 0.3 otherwise. Turn off to use only OMEMO 0.3.</string>
 </resources>

@@ -835,10 +835,21 @@ public class MessageParser extends AbstractParser
         } else { // no body
 
             final var conversation = mXmppConnectionService.find(account, counterpart.asBareJid());
-            if (omemo2Encrypted != null && !isTypeGroupChat) {
+            if (omemo2Encrypted != null) {
+                // key transport (session setup, heartbeats); in a group it comes from the occupant's real JID
+                final Jid omemo2Origin;
+                if (isTypeGroupChat
+                        || (conversation != null && conversation.getMode() == Conversation.MODE_MULTI)) {
+                    final var user = getManager(MultiUserChatManager.class).getMucUser(packet, query);
+                    omemo2Origin = user == null ? null : user.getRealJid();
+                } else {
+                    omemo2Origin = from;
+                }
                 try {
-                    getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager.class)
-                            .decrypt(omemo2Encrypted, from, query != null);
+                    if (omemo2Origin != null) {
+                        getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager.class)
+                                .decrypt(omemo2Encrypted, omemo2Origin, query != null);
+                    }
                 } catch (final Exception e) {
                     Log.d(
                             Config.LOGTAG,

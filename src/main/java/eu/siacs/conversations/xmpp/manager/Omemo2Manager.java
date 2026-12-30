@@ -91,33 +91,74 @@ public class Omemo2Manager extends AbstractManager {
 
     private record SignedPreKey(int id, ECKeyPair pair, byte[] signature) {}
 
-    private synchronized SignedPreKey signedPreKey() {
-        final byte[] stored = getDatabase().getOmemo2(getAccount(), "spk");
-        if (stored != null && stored.length == 4 + 32 + 32 + 64) {
-            final ByteBuffer buffer = ByteBuffer.wrap(stored);
-            final int id = buffer.getInt();
-            final byte[] privateKey = new byte[32];
-            final byte[] publicKey = new byte[32];
-            final byte[] signature = new byte[64];
-            buffer.get(privateKey).get(publicKey).get(signature);
-            return new SignedPreKey(
-                    id, new ECKeyPair(Omemo2Crypto.curvePublic(publicKey), Curve.decodePrivatePoint(privateKey)), signature);
+    private static final int SPK_LENGTH = 4 + 32 + 32 + 64;
+    /** XEP-0384 recommends rotating the signed PreKey periodically; we do so weekly. */
+    private static final long SPK_ROTATION_MS = TimeUnit.DAYS.toMillis(7);
+
+    private static SignedPreKey decodeSignedPreKey(final byte[] stored) {
+        if (stored == null || stored.length != SPK_LENGTH) {
+            return null;
         }
+        final ByteBuffer buffer = ByteBuffer.wrap(stored);
+        final int id = buffer.getInt();
+        final byte[] privateKey = new byte[32];
+        final byte[] publicKey = new byte[32];
+        final byte[] signature = new byte[64];
+        buffer.get(privateKey).get(publicKey).get(signature);
+        return new SignedPreKey(
+                id, new ECKeyPair(Omemo2Crypto.curvePublic(publicKey), Curve.decodePrivatePoint(privateKey)), signature);
+    }
+
+    private SignedPreKey generateSignedPreKey(final int id) {
         final ECKeyPair pair = Curve.generateKeyPair();
         final byte[] publicKey = Omemo2Crypto.raw(pair.getPublicKey());
         final byte[] signature = Omemo2Crypto.sign(identity().getPrivateKey(), publicKey);
-        final int id = 1;
         getDatabase()
                 .putOmemo2(
                         getAccount(),
                         "spk",
-                        ByteBuffer.allocate(4 + 32 + 32 + 64)
+                        ByteBuffer.allocate(SPK_LENGTH)
                                 .putInt(id)
                                 .put(pair.getPrivateKey().serialize())
                                 .put(publicKey)
                                 .put(signature)
                                 .array());
+        getDatabase().putOmemo2(getAccount(), "spk-time", ByteBuffer.allocate(8).putLong(System.currentTimeMillis()).array());
         return new SignedPreKey(id, pair, signature);
+    }
+
+    /** The current signed PreKey, rotated when it is older than {@link #SPK_ROTATION_MS}. */
+    private synchronized SignedPreKey signedPreKey() {
+        final byte[] stored = getDatabase().getOmemo2(getAccount(), "spk");
+        final SignedPreKey current = decodeSignedPreKey(stored);
+        if (current == null) {
+            return generateSignedPreKey(1);
+        }
+        final byte[] time = getDatabase().getOmemo2(getAccount(), "spk-time");
+        if (time == null || time.length != 8) {
+            // keys from before rotation existed: start the clock now
+            getDatabase().putOmemo2(getAccount(), "spk-time", ByteBuffer.allocate(8).putLong(System.currentTimeMillis()).array());
+            return current;
+        }
+        if (System.currentTimeMillis() - ByteBuffer.wrap(time).getLong() < SPK_ROTATION_MS) {
+            return current;
+        }
+        // keep the previous key so key exchanges built on the old bundle still work for a while
+        getDatabase().putOmemo2(getAccount(), "spk-prev", stored);
+        final int next = current.id() >= Integer.MAX_VALUE - 1 ? 1 : current.id() + 1;
+        Log.d(Config.LOGTAG, getAccount().getJid().asBareJid() + ": rotating OMEMO 2 signed PreKey to " + next);
+        return generateSignedPreKey(next);
+    }
+
+    /** The signed PreKey with [id]: the current one or the one it replaced. */
+    private synchronized SignedPreKey signedPreKey(final int id) {
+        // no rotation here: a rotated key must be published first, which publish() does
+        final SignedPreKey current = decodeSignedPreKey(getDatabase().getOmemo2(getAccount(), "spk"));
+        if (current != null && current.id() == id) {
+            return current;
+        }
+        final SignedPreKey previous = decodeSignedPreKey(getDatabase().getOmemo2(getAccount(), "spk-prev"));
+        return previous != null && previous.id() == id ? previous : null;
     }
 
     private ECKeyPair preKey(final int id) {
@@ -162,6 +203,10 @@ public class Omemo2Manager extends AbstractManager {
 
     /** After bind: publish our bundle and make sure our device is in our OMEMO 2 device list. */
     public void publish() {
+        if (!new eu.siacs.conversations.AppSettings(context).isOmemo2Enabled()) {
+            withdraw();
+            return;
+        }
         final SignedPreKey signedPreKey;
         final Map<Integer, byte[]> preKeys;
         try {
@@ -223,6 +268,39 @@ public class Omemo2Manager extends AbstractManager {
                     @Override
                     public void onFailure(final Throwable t) {
                         Log.d(Config.LOGTAG, self + ": could not fetch own OMEMO 2 device list", t);
+                    }
+                },
+                MoreExecutors.directExecutor());
+    }
+
+    /** OMEMO 2 opt-out: take our device out of our OMEMO 2 device list, so contacts use 0.3. */
+    public void withdraw() {
+        bundlePublished = false;
+        final Jid self = getAccount().getJid().asBareJid();
+        final var fetch =
+                Futures.catching(
+                        getManager(PubSubManager.class).fetchItem(self, Namespace.OMEMO2_DEVICES, CURRENT, Devices.class),
+                        Exception.class,
+                        e -> null,
+                        MoreExecutors.directExecutor());
+        Futures.addCallback(
+                fetch,
+                new FutureCallback<>() {
+                    @Override
+                    public void onSuccess(final Devices devices) {
+                        if (devices == null) {
+                            return;
+                        }
+                        final Set<Integer> ids = devices.getDeviceIds();
+                        if (ids.remove(deviceId())) {
+                            rememberDevices(self, ids);
+                            publishDevices(ids);
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(final Throwable t) {
+                        Log.d(Config.LOGTAG, self + ": could not withdraw from OMEMO 2 device list", t);
                     }
                 },
                 MoreExecutors.directExecutor());
@@ -387,6 +465,9 @@ public class Omemo2Manager extends AbstractManager {
      * OMEMO 2 devices, or none of them is trusted. Blocks on network; call off the main thread.
      */
     public Encrypted encrypt(final Message message) {
+        if (!new eu.siacs.conversations.AppSettings(context).isOmemo2Enabled()) {
+            return null;
+        }
         if (!(message.getConversation() instanceof Conversation conversation)) {
             return null;
         }
@@ -543,9 +624,9 @@ public class Omemo2Manager extends AbstractManager {
             if (session != null && Arrays.equals(session.getEphemeral(), exchange.ek())) {
                 keyMaterial = session.decrypt(exchange.message());
             } else {
-                final SignedPreKey signedPreKey = signedPreKey();
+                final SignedPreKey signedPreKey = signedPreKey(exchange.spkId());
                 final ECKeyPair preKey = preKey(exchange.pkId());
-                if (signedPreKey.id() != exchange.spkId() || preKey == null) {
+                if (signedPreKey == null || preKey == null) {
                     throw new Omemo2Exception("Unknown PreKey " + exchange.pkId() + " / signed PreKey " + exchange.spkId());
                 }
                 final Omemo2Session fresh =

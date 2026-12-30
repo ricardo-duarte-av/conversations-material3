@@ -460,7 +460,16 @@ internal fun LazyListScope.security(context: Context, prefs: SharedPreferences, 
                 R.string.pref_blind_trust_before_verification,
                 R.string.pref_blind_trust_before_verification_summary,
             ),
+            SwitchPref(AppSettings.OMEMO2, R.bool.omemo2, R.string.m3_pref_omemo2, R.string.m3_pref_omemo2_summary),
         ),
+        onChanged = { key ->
+            if (key == AppSettings.OMEMO2) {
+                // announce or withdraw our OMEMO 2 device on every connected account
+                service?.accounts?.filter { it.isOnlineAndConnected }?.forEach { account ->
+                    account.xmppConnection.getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager::class.java).publish()
+                }
+            }
+        },
     )
     item(key = "s-server-label") { SectionLabel(stringResource(R.string.pref_category_server_connection)) }
     switchGroup(

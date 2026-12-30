@@ -36,6 +36,7 @@ public class AppSettings {
     public static final String GRACE_PERIOD_LENGTH = "grace_period_length";
     public static final String MANUALLY_CHANGE_PRESENCE = "manually_change_presence";
     public static final String BLIND_TRUST_BEFORE_VERIFICATION = "btbv";
+    public static final String OMEMO2 = "omemo2";
     public static final String AUTOMATIC_MESSAGE_DELETION = "automatic_message_deletion";
     public static final String BROADCAST_LAST_ACTIVITY = "last_activity";
     public static final String SEND_CHAT_STATES = "chat_states";
@@ -131,6 +132,11 @@ public class AppSettings {
                 .edit()
                 .putString(NOTIFICATION_RINGTONE, uri == null ? null : uri.toString())
                 .apply();
+    }
+
+    /** Whether to announce and send XEP-0384 OMEMO 2 (off: stay on OMEMO 0.3 only). */
+    public boolean isOmemo2Enabled() {
+        return getBooleanPreference(OMEMO2, R.bool.omemo2);
     }
 
     public boolean isBTBVEnabled() {
