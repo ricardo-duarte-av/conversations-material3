@@ -25,7 +25,6 @@ import eu.siacs.conversations.persistance.FileBackend
 import eu.siacs.conversations.services.CallIntegrationConnectionService
 import eu.siacs.conversations.services.XmppConnectionService
 import eu.siacs.conversations.ui.BlockContactDialog
-import eu.siacs.conversations.ui.EditAccountActivity
 import eu.siacs.conversations.ui.RtpSessionActivity
 import eu.siacs.conversations.ui.util.PresenceSelector
 import eu.siacs.conversations.ui.util.ViewUtil
@@ -803,11 +802,141 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         }
     }
 
-    fun editAccountAdvanced(accountUuid: String) {
+    // ---- account server page (EditAccountActivity in M3) -------------------------------------
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    fun serverInfo(accountUuid: String): eu.siacs.conversations.m3.model.ServerInfo? {
+        val account = account(accountUuid) ?: return null
+        val magic = account.isOptionSet(Account.OPTION_MAGIC_CREATE)
+        if (!account.isOnlineAndConnected) return eu.siacs.conversations.m3.model.ServerInfo(connected = false, magicCreate = magic)
+        val connection = account.xmppConnection
+        val features = connection.features
+        fun feature(label: Int, on: Boolean, value: String? = null) = eu.siacs.conversations.m3.model.ServerFeature(label, value, on)
+        val push = eu.siacs.conversations.services.PushManagementService(activity)
+        val pep = connection.getManager(eu.siacs.conversations.xmpp.manager.PepManager::class.java)
+        val pepValue =
+            when {
+                !pep.isAvailable -> null
+                account.axolotlService?.isPepBroken == true -> activity.getString(R.string.server_info_broken)
+                pep.hasPublishOptions() -> null
+                else -> activity.getString(R.string.server_info_partial)
+            }
+        val upload = connection.getManager(eu.siacs.conversations.xmpp.manager.HttpUploadManager::class.java).service
+        val list =
+            buildList {
+                add(feature(R.string.server_info_roster_version, connection.getManager(eu.siacs.conversations.xmpp.manager.RosterManager::class.java).versioning()))
+                add(feature(R.string.server_info_carbon_messages, connection.getManager(eu.siacs.conversations.xmpp.manager.CarbonsManager::class.java).isEnabled))
+                add(feature(R.string.server_info_mam, connection.getManager(eu.siacs.conversations.xmpp.manager.MessageArchiveManager::class.java).hasFeature()))
+                add(feature(R.string.server_info_csi, connection.getManager(eu.siacs.conversations.xmpp.manager.ClientStateIndicationManager::class.java).hasFeature()))
+                add(feature(R.string.server_info_blocking, connection.getManager(eu.siacs.conversations.xmpp.manager.BlockingManager::class.java).hasFeature()))
+                add(feature(R.string.server_info_stream_management, features.sm()))
+                add(
+                    feature(
+                        R.string.server_info_external_service_discovery,
+                        connection.getManager(eu.siacs.conversations.xmpp.manager.ExternalServiceDiscoveryManager::class.java).hasFeature(),
+                    ),
+                )
+                add(feature(R.string.server_info_bind2, features.bind2()))
+                add(feature(R.string.server_info_sasl2, features.sasl2()))
+                add(feature(R.string.server_info_pep, pep.isAvailable, pepValue))
+                add(feature(R.string.server_info_http_upload, upload != null, upload?.maxFileSize?.let { eu.siacs.conversations.utils.UIHelper.filesizeToString(it) }))
+                if (push.isEnabled) add(feature(R.string.server_info_push, push.available(account)))
+            }
+        val rxTx = connection.stanzaRxTx
+        return eu.siacs.conversations.m3.model.ServerInfo(
+            connected = true,
+            sessionEstablished = eu.siacs.conversations.utils.UIHelper.readableTimeDifferenceFull(activity, connection.lastSessionEstablished),
+            loginMechanism = features.loginMechanism(),
+            stanzas = "${rxTx.rx()} / ${rxTx.tx()}",
+            features = list,
+            magicCreate = magic,
+            canWipeDevices = account.axolotlService?.ownDeviceIds?.isNotEmpty() == true,
+        )
+    }
+
+    /** Changes the account password on the server; [onResult] gets null on success, else an error string res. */
+    fun changePassword(accountUuid: String, current: String, new: String, onResult: (Int?) -> Unit) {
+        val service = service ?: return
         val account = account(accountUuid) ?: return
-        val intent = Intent(activity, EditAccountActivity::class.java)
-        intent.putExtra("jid", account.jid.asBareJid().toString())
-        activity.startActivity(intent)
+        when {
+            !account.isOptionSet(Account.OPTION_MAGIC_CREATE) && current != account.password -> onResult(R.string.account_status_unauthorized)
+            new.isBlank() -> onResult(R.string.password_should_not_be_empty)
+            else ->
+                com.google.common.util.concurrent.Futures.addCallback(
+                    service.updateAccountPasswordOnServer(account, new),
+                    object : com.google.common.util.concurrent.FutureCallback<Void?> {
+                        override fun onSuccess(result: Void?) {
+                            toast(R.string.password_changed)
+                            onResult(null)
+                        }
+
+                        override fun onFailure(t: Throwable) = onResult(R.string.could_not_change_password)
+                    },
+                    androidx.core.content.ContextCompat.getMainExecutor(activity),
+                )
+        }
+    }
+
+    /** Fetches the server-side archiving default; null when the server would not say. */
+    fun archiving(accountUuid: String, onResult: (eu.siacs.conversations.m3.model.ArchivingDefault?) -> Unit) {
+        val account = account(accountUuid) ?: return onResult(null)
+        com.google.common.util.concurrent.Futures.addCallback(
+            account.xmppConnection.getManager(eu.siacs.conversations.xmpp.manager.MessageArchiveManager::class.java).archivingPreference,
+            object : com.google.common.util.concurrent.FutureCallback<im.conversations.android.xmpp.model.mam.Preferences.Default> {
+                override fun onSuccess(result: im.conversations.android.xmpp.model.mam.Preferences.Default) =
+                    onResult(eu.siacs.conversations.m3.model.ArchivingDefault.valueOf(result.name))
+
+                override fun onFailure(t: Throwable) {
+                    toast(R.string.unable_to_fetch_mam_prefs)
+                    onResult(null)
+                }
+            },
+            androidx.core.content.ContextCompat.getMainExecutor(activity),
+        )
+    }
+
+    fun setArchiving(accountUuid: String, value: eu.siacs.conversations.m3.model.ArchivingDefault) {
+        val account = account(accountUuid) ?: return
+        account.xmppConnection
+            .getManager(eu.siacs.conversations.xmpp.manager.MessageArchiveManager::class.java)
+            .setArchivingPreference(im.conversations.android.xmpp.model.mam.Preferences.Default.valueOf(value.name))
+    }
+
+    /** Removes every other device of ours from the OMEMO device list. */
+    fun wipeOtherDevices(accountUuid: String) {
+        account(accountUuid)?.axolotlService?.wipeOtherPepDevices()
+        bridge.invalidate()
+    }
+
+    /** Addresses this account blocks (XEP-0191), sorted. */
+    fun blocklist(accountUuid: String): List<String> {
+        val account = account(accountUuid) ?: return emptyList()
+        if (!account.isOnlineAndConnected) return emptyList()
+        return account.xmppConnection
+            .getManager(eu.siacs.conversations.xmpp.manager.BlockingManager::class.java)
+            .blocklist
+            .map { it.toString() }
+            .sorted()
+    }
+
+    fun blockAddress(accountUuid: String, address: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        val jid = runCatching { Jid.of(address.trim()) }.getOrNull() ?: return toast(R.string.invalid_jid)
+        if (service.sendBlockRequest(eu.siacs.conversations.entities.RawBlockable(account, jid), false, null)) {
+            toast(R.string.corresponding_chats_closed)
+        }
+        bridge.invalidate()
+    }
+
+    fun unblockAddress(accountUuid: String, address: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        val jid = runCatching { Jid.of(address) }.getOrNull() ?: return
+        val blockable: eu.siacs.conversations.entities.Blockable =
+            if (jid.isFullJid) eu.siacs.conversations.entities.RawBlockable(account, jid) else account.roster.getContact(jid)
+        service.sendUnblockRequest(blockable)
+        bridge.invalidate()
     }
 
     // ---- search ------------------------------------------------------------------------------

@@ -51,6 +51,12 @@ sealed interface Route {
     /** Room settings of group [uuid]. */
     data class GroupSettings(val uuid: String) : Route
 
+    /** Server tools and capabilities of account [uuid]. */
+    data class AccountServer(val uuid: String) : Route
+
+    /** Addresses account [uuid] blocks. */
+    data class Blocklist(val uuid: String) : Route
+
     /** Restore a Conversations backup file. */
     data object Restore : Route
 }

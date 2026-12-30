@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -185,7 +186,7 @@ fun AccountsScreen(
 }
 
 @Composable
-fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> Unit, openKeys: (String) -> Unit = {}) {
+fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> Unit, openKeys: (String) -> Unit = {}, openServer: () -> Unit = {}) {
     val account = rememberAccounts().firstOrNull { it.uuid == uuid } ?: return
     var confirmDelete by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
@@ -311,12 +312,12 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             }
             item(key = "edit") {
                 SegmentedListItem(
-                    onClick = { controller.editAccountAdvanced(uuid) },
+                    onClick = openServer,
                     shapes = ListItemDefaults.segmentedShapes(2, 3),
                     colors = segmentedContainerColors(),
-                    leadingContent = { Icon(Icons.Rounded.Edit, null) },
-                    supportingContent = { Text(stringResource(R.string.m3_advanced_settings_summary)) },
-                ) { Text(stringResource(R.string.m3_edit_account)) }
+                    leadingContent = { Icon(Icons.Rounded.Dns, null) },
+                    supportingContent = { Text(stringResource(R.string.m3_account_server_summary)) },
+                ) { Text(stringResource(R.string.m3_account_server)) }
             }
             item(key = "danger") {
                 Spacer(Modifier.height(16.dp))

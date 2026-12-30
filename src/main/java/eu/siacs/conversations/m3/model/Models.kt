@@ -289,3 +289,21 @@ data class GroupSettings(
     val options: List<GroupOption>,
     val notify: NotifyLevel,
 )
+
+/** One line of the server capability table (XEP name and what this server offers). */
+data class ServerFeature(val label: Int, val value: String?, val available: Boolean)
+
+/** Connection facts shown on the account server page; null fields when offline. */
+data class ServerInfo(
+    val connected: Boolean,
+    val sessionEstablished: String? = null,
+    val loginMechanism: String? = null,
+    val stanzas: String? = null,
+    val features: List<ServerFeature> = emptyList(),
+    /** Whether this account created itself (no current password to confirm). */
+    val magicCreate: Boolean = false,
+    val canWipeDevices: Boolean = false,
+)
+
+/** Server-side archiving default (XEP-0313 preferences). */
+enum class ArchivingDefault { NEVER, ROSTER, ALWAYS }

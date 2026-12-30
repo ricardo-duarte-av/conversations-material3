@@ -43,6 +43,8 @@ import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.KeysRoute
 import eu.siacs.conversations.m3.ui.screens.SearchRoute
 import eu.siacs.conversations.m3.ui.screens.RestoreRoute
+import eu.siacs.conversations.m3.ui.screens.AccountServerRoute
+import eu.siacs.conversations.m3.ui.screens.BlocklistRoute
 import eu.siacs.conversations.m3.ui.screens.GroupSettingsRoute
 import eu.siacs.conversations.m3.ui.screens.MediaBrowserRoute
 import eu.siacs.conversations.m3.ui.screens.MediaFileRoute
@@ -222,7 +224,11 @@ private fun Screen(
                 controller = controller,
                 onBack = back,
                 openKeys = { address -> navigate(Route.Keys(route.uuid, address)) },
+                openServer = { navigate(Route.AccountServer(route.uuid)) },
             )
+        is Route.AccountServer ->
+            AccountServerRoute(accountUuid = route.uuid, controller = controller, onBack = back, openBlocklist = { navigate(Route.Blocklist(route.uuid)) })
+        is Route.Blocklist -> BlocklistRoute(accountUuid = route.uuid, controller = controller, onBack = back)
         Route.Settings -> SettingsRoute(onBack = back, navigate = navigate)
         is Route.SettingsPage -> SettingsPageRoute(section = route.page, onBack = back, navigate = navigate)
         Route.Restore -> RestoreRoute(onBack = back, onRestored = {})
