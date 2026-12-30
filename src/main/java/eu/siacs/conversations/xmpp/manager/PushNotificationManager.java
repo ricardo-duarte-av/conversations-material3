@@ -65,7 +65,22 @@ public class PushNotificationManager extends AbstractManager {
                 future,
                 registration -> {
                     Preconditions.checkNotNull(registration);
-                    return enable(registration);
+                    final Registration previous = getCurrentRegistration();
+                    if (previous == null
+                            || (previous.address().equals(registration.address())
+                                    && previous.node().equals(registration.node()))) {
+                        return enable(registration);
+                    }
+                    // a different app server or node in the same session: ejabberd keys push
+                    // sessions by (user, session timestamp), so the old one must go first
+                    final ListenableFuture<Void> disabled =
+                            Futures.catching(
+                                    disable(previous.address(), previous.node()),
+                                    Exception.class,
+                                    e -> null,
+                                    MoreExecutors.directExecutor());
+                    return Futures.transformAsync(
+                            disabled, ignored -> enable(registration), MoreExecutors.directExecutor());
                 },
                 MoreExecutors.directExecutor());
     }
