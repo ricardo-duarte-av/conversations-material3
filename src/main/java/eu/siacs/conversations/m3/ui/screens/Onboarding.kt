@@ -198,7 +198,7 @@ fun LoginRoute(register: Boolean, controller: XmppController, onBack: () -> Unit
         onSubmit = {
             val existing = accountUuid
             if (existing != null && controller.account(existing)?.jid?.asBareJid()?.toString() == state.address.trim()) {
-                controller.retryLogin(existing, state.password)
+                controller.retryLogin(existing, state.password, state.hostname.ifBlank { null }, state.port.toIntOrNull())
                 state = state.copy(connecting = true, statusText = null, statusIsError = false)
             } else {
                 if (existing != null) controller.deleteAccount(existing)

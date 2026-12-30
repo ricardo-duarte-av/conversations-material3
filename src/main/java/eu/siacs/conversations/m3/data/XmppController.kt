@@ -424,18 +424,31 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
             return LoginResult.InvalidAddress(activity.getString(R.string.account_already_exists))
         }
         val account = Account(jid.asBareJid(), password)
-        account.port = port ?: 5222
-        account.setHostname(hostname?.takeIf { it.isNotBlank() })
+        applyConnectionOverride(account, hostname, port)
         account.setOption(Account.OPTION_REGISTER, register)
         service.createAccount(account)
         bridge.invalidate()
         return LoginResult.Started(account.uuid)
     }
 
-    fun retryLogin(accountUuid: String, password: String) {
+    /** Stores a manual hostname/port; the core honours it only with extended connection options on. */
+    private fun applyConnectionOverride(account: Account, hostname: String?, port: Int?) {
+        val manualHost = hostname?.trim()?.takeIf { it.isNotEmpty() }
+        account.setHostname(manualHost)
+        account.port = port ?: 5222
+        if (manualHost != null) {
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity)
+                .edit()
+                .putBoolean(eu.siacs.conversations.AppSettings.SHOW_CONNECTION_OPTIONS, true)
+                .apply()
+        }
+    }
+
+    fun retryLogin(accountUuid: String, password: String, hostname: String?, port: Int?) {
         val service = service ?: return
         val account = account(accountUuid) ?: return
         account.password = password
+        applyConnectionOverride(account, hostname, port)
         account.setOption(Account.OPTION_DISABLED, false)
         service.updateAccount(account)
     }
