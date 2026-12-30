@@ -149,6 +149,14 @@ private fun reconnectAccounts(service: XmppConnectionService?) {
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
+private fun toastRes(context: Context, res: Int) = toast(context, context.getString(res))
+
+private fun toastDeleted(context: Context, count: Int) =
+    toast(context, context.resources.getQuantityString(R.plurals.toast_delete_certificates, count, count))
+
+private fun toastNoStorage(context: Context) =
+    toast(context, context.getString(R.string.no_storage_permission, context.getString(R.string.app_name)))
+
 private fun timeframe(context: Context, seconds: Int): String =
     if (seconds == 0) context.getString(R.string.never) else TimeFrameUtils.resolve(context, 1000L * seconds)
 
@@ -179,7 +187,7 @@ internal fun LazyListScope.notifications(context: Context, prefs: SharedPreferen
                 try {
                     context.startActivity(intent)
                 } catch (_: ActivityNotFoundException) {
-                    toast(context, context.getString(R.string.unsupported_operation))
+                    toastRes(context, R.string.unsupported_operation)
                 }
             }
         }
@@ -255,7 +263,7 @@ internal fun LazyListScope.notifications(context: Context, prefs: SharedPreferen
                     try {
                         context.startActivity(intent)
                     } catch (_: ActivityNotFoundException) {
-                        toast(context, context.getString(R.string.unsupported_operation))
+                        toastRes(context, R.string.unsupported_operation)
                     }
                 }
             }
@@ -287,7 +295,7 @@ private fun NotificationToneRow(index: Int, count: Int) {
         try {
             launcher.launch(AppSettings(context).notificationTone)
         } catch (_: ActivityNotFoundException) {
-            toast(context, context.getString(R.string.no_application_found))
+            toastRes(context, R.string.no_application_found)
         }
     }
 }
@@ -324,7 +332,7 @@ private fun RingtoneRow(index: Int, count: Int) {
         try {
             launcher.launch(current)
         } catch (_: ActivityNotFoundException) {
-            toast(context, context.getString(R.string.no_application_found))
+            toastRes(context, R.string.no_application_found)
         }
     }
 }
@@ -502,7 +510,7 @@ private fun RemoveCertificatesRow(service: XmppConnectionService?) {
         1,
     ) {
         val list = service?.memorizingTrustManager?.certificates?.toList().orEmpty()
-        if (list.isEmpty()) toast(context, context.getString(R.string.toast_no_trusted_certs)) else aliases = list
+        if (list.isEmpty()) toastRes(context, R.string.toast_no_trusted_certs) else aliases = list
     }
     val shown = aliases ?: return
     val selected = remember(shown) { mutableStateListOf<String>() }
@@ -537,7 +545,7 @@ private fun RemoveCertificatesRow(service: XmppConnectionService?) {
                         }
                     }
                     reconnectAccounts(service)
-                    toast(context, context.resources.getQuantityString(R.plurals.toast_delete_certificates, removed, removed))
+                    toastDeleted(context, removed)
                     aliases = null
                 },
             ) { Text(stringResource(R.string.dialog_manage_certs_positivebutton)) }
@@ -564,7 +572,7 @@ internal fun LazyListScope.connection(context: Context, prefs: SharedPreferences
     ) { key ->
         val settings = AppSettings(context)
         if (key == AppSettings.USE_TOR) {
-            if (settings.isUseTor) toast(context, context.getString(R.string.audio_video_disabled_tor))
+            if (settings.isUseTor) toastRes(context, R.string.audio_video_disabled_tor)
             service?.reinitializeMuclumbusService()
         }
         reconnectAccounts(service)
@@ -661,7 +669,7 @@ private fun BackupNowRow(index: Int, count: Int) {
     }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) start() else toast(context, context.getString(R.string.no_storage_permission, context.getString(R.string.app_name)))
+            if (granted) start() else toastNoStorage(context)
         }
     ActionRow(
         stringResource(R.string.pref_create_backup),
@@ -712,7 +720,7 @@ private fun BackupLocationRow() {
         try {
             picker.launch(null)
         } catch (_: ActivityNotFoundException) {
-            toast(context, context.getString(R.string.no_application_found))
+            toastRes(context, R.string.no_application_found)
         }
     }
 }
