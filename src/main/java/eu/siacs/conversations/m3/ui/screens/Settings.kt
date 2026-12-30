@@ -571,7 +571,7 @@ fun AboutRoute(onBack: () -> Unit) {
                     Spacer(Modifier.height(16.dp))
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMediumEmphasized)
                     Text(
-                        stringResource(R.string.m3_version, BuildConfig.VERSION_NAME),
+                        stringResource(R.string.m3_version, BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_SHA + ")"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
