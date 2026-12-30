@@ -347,4 +347,8 @@
     <string name="m3_joining_hint">The first visit to another server can take a minute.</string>
     <string name="m3_pref_omemo2">OMEMO 2</string>
     <string name="m3_pref_omemo2_summary">Use the newer OMEMO version (XEP-0384 v0.8+) with contacts that support it, OMEMO 0.3 otherwise. Turn off to use only OMEMO 0.3.</string>
+    <string name="m3_stay_connected">Stay connected</string>
+    <string name="m3_stay_connected_on">Keeps a permanent connection with a persistent notification. Messages, group mentions and calls arrive instantly; uses more battery.</string>
+    <string name="m3_stay_connected_off_push">Push wakes the app for new messages. Saves battery, but group chats only notify while your server still holds the session.</string>
+    <string name="m3_stay_connected_off_no_push">Push is not set up: without a permanent connection, messages may arrive late.</string>
 </resources>

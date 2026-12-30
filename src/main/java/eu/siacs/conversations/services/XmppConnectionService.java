@@ -184,6 +184,7 @@ public class XmppConnectionService extends Service {
     public static final String ACTION_TEMPORARILY_DISABLE = "temporarily_disable";
     public static final String ACTION_FCM_TOKEN_REFRESH = "fcm_token_refresh";
     public static final String ACTION_FCM_MESSAGE_RECEIVED = "fcm_message_received";
+    private static final long WAKE_FOREGROUND_SECONDS = 60;
     public static final String ACTION_DISMISS_CALL = "dismiss_call";
     public static final String ACTION_END_CALL = "end_call";
     public static final String ACTION_CALL_INTEGRATION_SERVICE_STARTED =
@@ -459,6 +460,11 @@ public class XmppConnectionService extends Service {
                             + action
                             + ")");
             toggleForegroundService(true);
+            if (!appSettings.isKeepForegroundService()) {
+                // woken (e.g. by push) without "Stay connected": drop the notification once caught up
+                internalPingExecutor.schedule(
+                        () -> toggleForegroundService(false), WAKE_FOREGROUND_SECONDS, TimeUnit.SECONDS);
+            }
         }
         final String uuid = intent == null ? null : intent.getStringExtra("uuid");
         switch (action) {

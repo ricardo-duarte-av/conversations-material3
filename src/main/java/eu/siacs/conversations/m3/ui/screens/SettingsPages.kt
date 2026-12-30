@@ -26,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RingVolume
@@ -37,6 +39,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -204,14 +207,8 @@ internal fun LazyListScope.notifications(context: Context, prefs: SharedPreferen
                 ),
                 SwitchPref(AppSettings.NOTIFICATION_VIBRATE, R.bool.vibrate_on_notification, R.string.pref_vibrate, R.string.pref_vibrate_summary),
                 SwitchPref(AppSettings.NOTIFICATION_LED, R.bool.led, R.string.pref_led, R.string.pref_led_summary),
-                SwitchPref(
-                    AppSettings.KEEP_FOREGROUND_SERVICE,
-                    R.bool.enable_foreground_service,
-                    R.string.pref_keep_foreground_service,
-                    R.string.pref_keep_foreground_service_summary,
-                ),
             ),
-        ) { key -> if (key == AppSettings.KEEP_FOREGROUND_SERVICE) service?.toggleForegroundService() }
+        )
     }
     gap(this, "n-messages-gap")
     item(key = "n-grace") {
@@ -565,6 +562,7 @@ private fun RemoveCertificatesRow(service: XmppConnectionService?) {
 // ---- connection -------------------------------------------------------------------------------
 
 internal fun LazyListScope.connection(context: Context, prefs: SharedPreferences, service: XmppConnectionService?) {
+    item(key = "c-stay") { StayConnectedRow(prefs, service) }
     item(key = "c-server-label") { SectionLabel(stringResource(R.string.pref_category_server_connection)) }
     switchGroup(
         prefs,
@@ -748,4 +746,34 @@ private fun scheduleRecurringBackup(context: Context, seconds: Long?) {
             .setInputData(androidx.work.Data.Builder().putBoolean("recurring_backup", true).build())
             .build()
     work.enqueueUniquePeriodicWork(KEY_RECURRING_BACKUP, ExistingPeriodicWorkPolicy.UPDATE, request)
+}
+
+/** "Stay connected" (the foreground service). Unset, it follows whether push is configured. */
+@Composable
+private fun StayConnectedRow(prefs: SharedPreferences, service: XmppConnectionService?) {
+    val context = LocalContext.current
+    val checked = rememberPref(prefs, AppSettings.KEEP_FOREGROUND_SERVICE) { AppSettings(context).isKeepForegroundService() }
+    val push = remember(checked) { AppSettings(context).isPushConfigured() }
+    SegmentedListItem(
+        onClick = {
+            prefs.edit().putBoolean(AppSettings.KEEP_FOREGROUND_SERVICE, !checked).apply()
+            service?.toggleForegroundService()
+        },
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        colors = segmentedContainerColors(),
+        leadingContent = { Icon(if (checked) Icons.Rounded.Cloud else Icons.Rounded.CloudQueue, null) },
+        supportingContent = {
+            Text(
+                stringResource(
+                    when {
+                        checked -> R.string.m3_stay_connected_on
+                        push -> R.string.m3_stay_connected_off_push
+                        else -> R.string.m3_stay_connected_off_no_push
+                    },
+                ),
+                color = if (!checked && !push) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
+            )
+        },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+    ) { Text(stringResource(R.string.m3_stay_connected)) }
 }

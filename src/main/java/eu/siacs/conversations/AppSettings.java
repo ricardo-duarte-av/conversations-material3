@@ -254,9 +254,25 @@ public class AppSettings {
                 NOTIFICATIONS_FROM_STRANGERS, R.bool.notifications_from_strangers);
     }
 
+    /**
+     * "Stay connected": keep a foreground service (and so a permanent connection). When the user
+     * never chose, it defaults to off once push is set up, since push wakes the app for messages.
+     */
     public boolean isKeepForegroundService() {
-        return Compatibility.twentySix()
-                || getBooleanPreference(KEEP_FOREGROUND_SERVICE, R.bool.enable_foreground_service);
+        final var preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        if (preferences.contains(KEEP_FOREGROUND_SERVICE)) {
+            return preferences.getBoolean(KEEP_FOREGROUND_SERVICE, true);
+        }
+        return isKeepForegroundServiceDefault();
+    }
+
+    public boolean isKeepForegroundServiceDefault() {
+        return !isPushConfigured();
+    }
+
+    /** Push is switched on and has a sender id to register with. */
+    public boolean isPushConfigured() {
+        return isGooglePush() && !com.google.common.base.Strings.isNullOrEmpty(getPushSenderId());
     }
 
     public boolean isDynamicColorsDesired() {
