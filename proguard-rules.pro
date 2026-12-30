@@ -288,3 +288,10 @@ public static ** valueOf(java.lang.String);
 
 # UnsignedBytes uses this
 -dontwarn sun.misc.Unsafe
+
+# PGPainless / Bouncy Castle OpenPGP (XEP-0373)
+-keep class org.pgpainless.** { *; }
+-keep class org.bouncycastle.openpgp.** { *; }
+-keep class org.bouncycastle.bcpg.** { *; }
+-dontwarn org.slf4j.**
+-dontwarn javax.annotation.**

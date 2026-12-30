@@ -62,6 +62,9 @@ public class Message extends AbstractEntity
     public static final int ENCRYPTION_AXOLOTL = 5;
     public static final int ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE = 6;
     public static final int ENCRYPTION_AXOLOTL_FAILED = 7;
+    /** XEP-0374 OpenPGP for XMPP (OX); stored decrypted, like OMEMO. */
+    public static final int ENCRYPTION_OX = 9;
+    public static final int ENCRYPTION_OX_FAILED = 10;
 
     public static final int TYPE_TEXT = 0;
     public static final int TYPE_IMAGE = 1;

@@ -294,6 +294,11 @@ public class AxolotlService implements OnAdvancedStreamFeaturesLoaded {
         return new AxolotlService(this.account, this.mXmppConnectionService);
     }
 
+    /** The 0.3 store; OMEMO 2 shares its identity key and trust decisions. */
+    public SQLiteAxolotlStore getStore() {
+        return axolotlStore;
+    }
+
     public int getOwnDeviceId() {
         return axolotlStore.getLocalRegistrationId();
     }
@@ -1642,6 +1647,23 @@ public class AxolotlService implements OnAdvancedStreamFeaturesLoaded {
                 new Runnable() {
                     @Override
                     public void run() {
+                        final var connection = account.getXmppConnection();
+                        if (connection != null) {
+                            final var omemo2 =
+                                    connection.getManager(
+                                            eu.siacs.conversations.xmpp.manager.Omemo2Manager.class);
+                            im.conversations.android.xmpp.model.omemo2.Encrypted encrypted = null;
+                            try {
+                                encrypted = omemo2.encrypt(message);
+                            } catch (final RuntimeException e) {
+                                Log.w(Config.LOGTAG, getLogprefix(account) + "OMEMO 2 failed, using 0.3", e);
+                            }
+                            if (encrypted != null) {
+                                omemo2.putPrepared(message.getUuid(), encrypted);
+                                mXmppConnectionService.resendMessage(message, delay);
+                                return;
+                            }
+                        }
                         XmppAxolotlMessage axolotlMessage = encrypt(message);
                         if (axolotlMessage == null) {
                             mXmppConnectionService.markMessage(message, Message.STATUS_SEND_FAILED);

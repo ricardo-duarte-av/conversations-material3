@@ -58,6 +58,12 @@ public class Managers {
                 .put(AdHocCommandsManager.class, new AdHocCommandsManager(context, connection))
                 .put(AvatarManager.class, new AvatarManager(context, connection))
                 .put(AxolotlManager.class, new AxolotlManager(context, connection))
+                .put(
+                        eu.siacs.conversations.xmpp.manager.OxManager.class,
+                        new eu.siacs.conversations.xmpp.manager.OxManager(context, connection))
+                .put(
+                        eu.siacs.conversations.xmpp.manager.Omemo2Manager.class,
+                        new eu.siacs.conversations.xmpp.manager.Omemo2Manager(context, connection))
                 .put(BlockingManager.class, new BlockingManager(context, connection))
                 .put(BookmarkManager.class, new BookmarkManager(context, connection))
                 .put(CarbonsManager.class, new CarbonsManager(context, connection))

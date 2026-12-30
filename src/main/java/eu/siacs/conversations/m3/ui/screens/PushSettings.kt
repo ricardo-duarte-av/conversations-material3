@@ -184,8 +184,7 @@ internal fun LazyListScope.push(prefs: SharedPreferences, service: XmppConnectio
         )
     }
     item(key = "up-server") {
-        val context = LocalContext.current
-        val default = context.getString(R.string.default_push_server)
+        val default = stringResource(R.string.default_push_server)
         TextPrefRow(
             prefs = prefs,
             key = UnifiedPushDistributor.PREFERENCE_PUSH_SERVER,

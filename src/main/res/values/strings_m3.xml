@@ -227,4 +227,6 @@
     <string name="m3_push_unifiedpush">UnifiedPush distributor</string>
     <string name="m3_push_up_server_summary">The XMPP address of the UnifiedPush server other apps get endpoints from</string>
     <string name="m3_push_reset">Reset</string>
+    <string name="m3_encryption_ox">OpenPGP (OX)</string>
+    <string name="m3_ox_decryption_failed">Could not decrypt this OpenPGP message</string>
 </resources>

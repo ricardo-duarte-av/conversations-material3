@@ -350,6 +350,7 @@ public class DiscoManager extends AbstractManager {
             features.addAll(MESSAGE_CORRECTION_FEATURES);
         }
         features.add(AxolotlService.PEP_DEVICE_LIST_NOTIFY);
+        features.add(notify(Namespace.OMEMO2_DEVICES));
         if (!appSettings.isUseTor() && !account.isOnion()) {
             features.addAll(PRIVACY_SENSITIVE);
             features.addAll(VOIP_NAMESPACES);

@@ -1655,6 +1655,26 @@ public class XmppConnectionService extends Service {
                         packet = mMessageGenerator.generatePgpChat(message);
                     }
                     break;
+                case Message.ENCRYPTION_OX:
+                    if (message.needsUploading()) {
+                        if (account.httpUploadAvailable(
+                                        fileBackend.getFile(message, false).length())
+                                || conversation.getMode() == Conversation.MODE_MULTI
+                                || message.fixCounterpart()) {
+                            this.sendFileMessage(message, delay, forceP2P);
+                        }
+                    } else {
+                        final var ox =
+                                account.getXmppConnection()
+                                        .getManager(eu.siacs.conversations.xmpp.manager.OxManager.class);
+                        final var openPgp = ox.takePrepared(message.getUuid());
+                        if (openPgp != null) {
+                            packet = mMessageGenerator.generateOxChat(message, openPgp);
+                        } else {
+                            prepareOxMessage(ox, message, delay);
+                        }
+                    }
+                    break;
                 case Message.ENCRYPTION_AXOLOTL:
                     message.setFingerprint(account.getAxolotlService().getOwnFingerprint());
                     if (message.needsUploading()) {
@@ -1667,9 +1687,20 @@ public class XmppConnectionService extends Service {
                             break;
                         }
                     } else {
+                        final var omemo2 =
+                                account.getXmppConnection()
+                                        .getManager(
+                                                eu.siacs.conversations.xmpp.manager.Omemo2Manager
+                                                        .class)
+                                        .takePrepared(message.getUuid());
                         XmppAxolotlMessage axolotlMessage =
-                                account.getAxolotlService().fetchAxolotlMessageFromCache(message);
-                        if (axolotlMessage == null) {
+                                omemo2 != null
+                                        ? null
+                                        : account.getAxolotlService()
+                                                .fetchAxolotlMessageFromCache(message);
+                        if (omemo2 != null) {
+                            packet = mMessageGenerator.generateOmemo2Chat(message, omemo2);
+                        } else if (axolotlMessage == null) {
                             account.getAxolotlService().preparePayloadMessage(message, delay);
                         } else {
                             packet = mMessageGenerator.generateAxolotlChat(message, axolotlMessage);
@@ -3704,6 +3735,31 @@ public class XmppConnectionService extends Service {
                         .available(includeIdleTimestamp);
             }
         }
+    }
+
+    private static final java.util.concurrent.Executor OX_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** Encrypts an OX message off the main thread, then sends it through the normal path. */
+    private void prepareOxMessage(
+            final eu.siacs.conversations.xmpp.manager.OxManager ox,
+            final Message message,
+            final boolean delay) {
+        OX_EXECUTOR.execute(
+                () -> {
+                    im.conversations.android.xmpp.model.ox.OpenPgp openPgp = null;
+                    try {
+                        openPgp = ox.encrypt(message);
+                    } catch (final RuntimeException e) {
+                        Log.w(Config.LOGTAG, "could not encrypt OX message", e);
+                    }
+                    if (openPgp == null) {
+                        markMessage(message, Message.STATUS_SEND_FAILED);
+                    } else {
+                        ox.putPrepared(message.getUuid(), openPgp);
+                        resendMessage(message, delay);
+                    }
+                });
     }
 
     public void refreshAllFcmTokens() {

@@ -44,6 +44,14 @@ public class NodeConfiguration implements Map<String, Object> {
                             .put(NOTIFY_DELETE, Boolean.TRUE)
                             .put(NOTIFY_RETRACT, Boolean.TRUE)
                             .build());
+    /** Open, keeping every item: XEP-0384 bundles (one item per device). */
+    public static final NodeConfiguration OPEN_MAX_ITEMS =
+            new NodeConfiguration(
+                    new ImmutableMap.Builder<String, Object>()
+                            .put(PERSIST_ITEMS, Boolean.TRUE)
+                            .put(ACCESS_MODEL, AccessModel.OPEN)
+                            .put(MAX_ITEMS, "max")
+                            .build());
     private final Map<String, Object> delegate;
 
     private NodeConfiguration(Map<String, Object> map) {

@@ -195,6 +195,9 @@ public class PubSubManager extends AbstractManager {
             getManager(NickManager.class).handleItems(from, items);
             return;
         }
+        if (isFromBare && Namespace.OMEMO2_DEVICES.equals(node)) {
+            getManager(Omemo2Manager.class).handleItems(from, items);
+        }
         if (isFromBare && Namespace.AXOLOTL_DEVICE_LIST.equals(node)) {
             getManager(AxolotlManager.class).handleItems(from, items);
         }

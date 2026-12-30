@@ -133,6 +133,7 @@ object Mappers {
         val encryption =
             when (conversation.nextEncryption) {
                 Message.ENCRYPTION_AXOLOTL -> Encryption.OMEMO
+                Message.ENCRYPTION_OX -> Encryption.OX
                 Message.ENCRYPTION_PGP, Message.ENCRYPTION_DECRYPTED -> Encryption.PGP
                 else -> Encryption.NONE
             }
@@ -189,7 +190,8 @@ object Mappers {
         if (encryption == Message.ENCRYPTION_PGP ||
             encryption == Message.ENCRYPTION_DECRYPTION_FAILED ||
             encryption == Message.ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE ||
-            encryption == Message.ENCRYPTION_AXOLOTL_FAILED
+            encryption == Message.ENCRYPTION_AXOLOTL_FAILED ||
+            encryption == Message.ENCRYPTION_OX_FAILED
         ) {
             return MessageKind.INFO
         }
@@ -210,6 +212,7 @@ object Mappers {
                     Message.ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE ->
                         context.getString(R.string.not_encrypted_for_this_device)
                     Message.ENCRYPTION_AXOLOTL_FAILED -> context.getString(R.string.omemo_decryption_failed)
+                    Message.ENCRYPTION_OX_FAILED -> context.getString(R.string.m3_ox_decryption_failed)
                     else -> UIHelper.getMessagePreview(context, message).first.toString()
                 }
             MessageKind.DOWNLOAD ->

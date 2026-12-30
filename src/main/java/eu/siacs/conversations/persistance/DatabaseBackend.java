@@ -76,7 +76,7 @@ import org.whispersystems.libsignal.state.SignedPreKeyRecord;
 public class DatabaseBackend extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "history";
-    private static final int DATABASE_VERSION = 56;
+    private static final int DATABASE_VERSION = 57;
 
     private static boolean requiresMessageIndexRebuild = false;
     private static DatabaseBackend instance = null;
@@ -186,6 +186,19 @@ public class DatabaseBackend extends SQLiteOpenHelper {
                     + SQLiteAxolotlStore.ID
                     + ") ON CONFLICT REPLACE"
                     + ");";
+
+    /** XEP-0384 (OMEMO 2) key material and sessions, as opaque values per account. */
+    public static final String OMEMO2_TABLENAME = "omemo2";
+
+    private static final String CREATE_OMEMO2_STATEMENT =
+            "CREATE TABLE IF NOT EXISTS "
+                    + OMEMO2_TABLENAME
+                    + "(account TEXT NOT NULL, name TEXT NOT NULL, value BLOB, PRIMARY KEY(account, name)"
+                    + " ON CONFLICT REPLACE, FOREIGN KEY(account) REFERENCES "
+                    + Account.TABLENAME
+                    + "("
+                    + Account.UUID
+                    + ") ON DELETE CASCADE);";
 
     private static final String CREATE_SESSIONS_STATEMENT =
             "CREATE TABLE "
@@ -523,6 +536,7 @@ public class DatabaseBackend extends SQLiteOpenHelper {
         db.execSQL(CREATE_SESSIONS_STATEMENT);
         db.execSQL(CREATE_PREKEYS_STATEMENT);
         db.execSQL(CREATE_SIGNED_PREKEYS_STATEMENT);
+        db.execSQL(CREATE_OMEMO2_STATEMENT);
         db.execSQL(CREATE_IDENTITIES_STATEMENT);
         db.execSQL(CREATE_PRESENCE_TEMPLATES_STATEMENT);
         db.execSQL(CREATE_RESOLVER_RESULTS_TABLE);
@@ -1134,6 +1148,56 @@ public class DatabaseBackend extends SQLiteOpenHelper {
                             + Message.RETRACTED
                             + " NUMBER DEFAULT 0");
         }
+        if (oldVersion < 57 && newVersion >= 57) {
+            db.execSQL(CREATE_OMEMO2_STATEMENT);
+        }
+    }
+
+    public byte[] getOmemo2(final Account account, final String name) {
+        try (final Cursor cursor =
+                getReadableDatabase()
+                        .query(
+                                OMEMO2_TABLENAME,
+                                new String[] {"value"},
+                                "account=? AND name=?",
+                                new String[] {account.getUuid(), name},
+                                null,
+                                null,
+                                null)) {
+            return cursor.moveToFirst() ? cursor.getBlob(0) : null;
+        }
+    }
+
+    public java.util.Map<String, byte[]> getOmemo2Prefixed(final Account account, final String prefix) {
+        final java.util.Map<String, byte[]> values = new java.util.LinkedHashMap<>();
+        try (final Cursor cursor =
+                getReadableDatabase()
+                        .query(
+                                OMEMO2_TABLENAME,
+                                new String[] {"name", "value"},
+                                "account=? AND substr(name, 1, ?)=?",
+                                new String[] {account.getUuid(), String.valueOf(prefix.length()), prefix},
+                                null,
+                                null,
+                                null)) {
+            while (cursor.moveToNext()) {
+                values.put(cursor.getString(0), cursor.getBlob(1));
+            }
+        }
+        return values;
+    }
+
+    public void putOmemo2(final Account account, final String name, final byte[] value) {
+        final ContentValues values = new ContentValues();
+        values.put("account", account.getUuid());
+        values.put("name", name);
+        values.put("value", value);
+        getWritableDatabase().insert(OMEMO2_TABLENAME, null, values);
+    }
+
+    public void deleteOmemo2(final Account account, final String name) {
+        getWritableDatabase()
+                .delete(OMEMO2_TABLENAME, "account=? AND name=?", new String[] {account.getUuid(), name});
     }
 
     private void canonicalizeJids(SQLiteDatabase db) {

@@ -115,7 +115,7 @@ public class HttpDownloadConnection implements Transferable {
                 knownFileSize = message.getFileParams().size;
             }
             if (knownFileSize != null && interactive) {
-                if (message.getEncryption() == Message.ENCRYPTION_AXOLOTL
+                if ((message.getEncryption() == Message.ENCRYPTION_AXOLOTL || message.getEncryption() == Message.ENCRYPTION_OX)
                         && this.transportSecurity != null) {
                     this.expectedSize = knownFileSize + GCM_AUTHENTICATION_TAG_LENGTH;
                 } else {
@@ -396,7 +396,7 @@ public class HttpDownloadConnection implements Transferable {
 
     private void persistFileSize(final long size) {
         final Message.FileParams fileParams = message.getFileParams();
-        if (message.getEncryption() == Message.ENCRYPTION_AXOLOTL && transportSecurity != null) {
+        if ((message.getEncryption() == Message.ENCRYPTION_AXOLOTL || message.getEncryption() == Message.ENCRYPTION_OX) && transportSecurity != null) {
             // store the file size of the clear text file. If we resume the download we will add the
             // auth tag size again
             // this is equivalent to use updating file params *after* download (which would take the

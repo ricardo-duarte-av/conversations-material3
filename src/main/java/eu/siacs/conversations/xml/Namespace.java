@@ -143,6 +143,12 @@ public final class Namespace {
     public static final String REFERENCE = "urn:xmpp:reference:0";
     public static final String SIMS = "urn:xmpp:sims:1";
     public static final String THUMBS = "urn:xmpp:thumbs:1";
+    public static final String OPENPGP = "urn:xmpp:openpgp:0";
+    public static final String OPENPGP_PUBLIC_KEYS = "urn:xmpp:openpgp:0:public-keys";
+    public static final String OMEMO2 = "urn:xmpp:omemo:2";
+    public static final String OMEMO2_DEVICES = "urn:xmpp:omemo:2:devices";
+    public static final String OMEMO2_BUNDLES = "urn:xmpp:omemo:2:bundles";
+    public static final String SCE = "urn:xmpp:sce:1";
     public static final String VCARD4 = "urn:ietf:params:xml:ns:vcard-4.0";
     public static final String VCARD4_NODE = "urn:xmpp:vcard4";
 }

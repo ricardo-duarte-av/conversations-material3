@@ -134,6 +134,32 @@ public class MessageGenerator extends AbstractGenerator {
         return packet;
     }
 
+    /** XEP-0374: OpenPGP for XMPP Instant Messaging, with a plain text hint for other clients. */
+    public im.conversations.android.xmpp.model.stanza.Message generateOxChat(
+            final Message message, final im.conversations.android.xmpp.model.ox.OpenPgp openPgp) {
+        final im.conversations.android.xmpp.model.stanza.Message packet = preparePacket(message);
+        packet.addExtension(openPgp);
+        packet.setBody("This message is encrypted with OpenPGP for XMPP (OX), which your client does not support.");
+        packet.addExtension(new Store());
+        packet.addChild("encryption", "urn:xmpp:eme:0")
+                .setAttribute("name", "OpenPGP for XMPP")
+                .setAttribute("namespace", Namespace.OPENPGP);
+        return packet;
+    }
+
+    /** XEP-0384 OMEMO 2: the body lives in the encrypted SCE envelope only. */
+    public im.conversations.android.xmpp.model.stanza.Message generateOmemo2Chat(
+            final Message message, final im.conversations.android.xmpp.model.omemo2.Encrypted encrypted) {
+        final im.conversations.android.xmpp.model.stanza.Message packet = preparePacket(message);
+        packet.addExtension(encrypted);
+        addMentions(packet, message, 0);
+        packet.addExtension(new Store());
+        packet.addChild("encryption", "urn:xmpp:eme:0")
+                .setAttribute("name", "OMEMO 2")
+                .setAttribute("namespace", Namespace.OMEMO2);
+        return packet;
+    }
+
     public im.conversations.android.xmpp.model.stanza.Message generateKeyTransportMessage(
             Jid to, XmppAxolotlMessage axolotlMessage) {
         im.conversations.android.xmpp.model.stanza.Message packet =

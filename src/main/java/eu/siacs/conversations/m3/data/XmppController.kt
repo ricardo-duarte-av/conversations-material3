@@ -266,6 +266,7 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         val value =
             when (encryption) {
                 Encryption.OMEMO -> Message.ENCRYPTION_AXOLOTL
+                Encryption.OX -> Message.ENCRYPTION_OX
                 Encryption.PGP -> Message.ENCRYPTION_PGP
                 Encryption.NONE -> Message.ENCRYPTION_NONE
             }

@@ -118,7 +118,7 @@ data class ChatHeader(
     val blocked: Boolean,
 )
 
-enum class Encryption { NONE, OMEMO, PGP }
+enum class Encryption { NONE, OMEMO, PGP, OX }
 
 @Immutable
 data class AccountItem(

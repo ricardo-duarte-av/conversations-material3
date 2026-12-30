@@ -24,6 +24,9 @@ import eu.siacs.conversations.xmpp.manager.RosterManager;
 
 public class BindProcessor extends XmppConnection.Delegate implements Runnable {
 
+    private static final java.util.concurrent.Executor OX_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private final XmppConnectionService service;
 
     public BindProcessor(final XmppConnectionService service, final XmppConnection connection) {
@@ -119,5 +122,9 @@ public class BindProcessor extends XmppConnection.Delegate implements Runnable {
         getManager(RosterManager.class).syncDirtyContacts();
 
         service.getUnifiedPushBroker().renewUnifiedPushEndpointsOnBind(account);
+        if (account.getAxolotlService() != null) {
+            getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager.class).publish();
+        }
+        OX_EXECUTOR.execute(() -> getManager(eu.siacs.conversations.xmpp.manager.OxManager.class).publish());
     }
 }

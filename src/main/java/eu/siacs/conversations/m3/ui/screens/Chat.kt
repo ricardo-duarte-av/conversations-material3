@@ -1,5 +1,7 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.animateColorAsState
@@ -443,7 +445,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
         bottomBar = {
             Composer(
                 text = draft.orEmpty(),
-                encrypted = header?.encryption == Encryption.OMEMO,
+                encrypted = (header?.encryption ?: Encryption.NONE) != Encryption.NONE,
                 editing = editing,
                 enabled = header?.blocked != true,
                 onTextChange = { draft = it },
@@ -665,17 +667,22 @@ private fun ChatTopBar(uuid: String, header: ChatHeader?, callbacks: ChatCallbac
                         },
                     )
                     HorizontalDivider()
-                    val omemo = header?.encryption == Encryption.OMEMO
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(if (omemo) R.string.m3_encryption_none else R.string.m3_encryption_omemo))
-                        },
-                        leadingIcon = { Icon(if (omemo) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null) },
-                        onClick = {
-                            menu = false
-                            callbacks.onSetEncryption(if (omemo) Encryption.NONE else Encryption.OMEMO)
-                        },
-                    )
+                    val current = header?.encryption ?: Encryption.NONE
+                    listOf(
+                        Triple(Encryption.NONE, R.string.m3_encryption_none, Icons.Rounded.LockOpen),
+                        Triple(Encryption.OMEMO, R.string.m3_encryption_omemo, Icons.Rounded.Lock),
+                        Triple(Encryption.OX, R.string.m3_encryption_ox, Icons.Rounded.Key),
+                    ).forEach { (mode, label, icon) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { Icon(icon, null) },
+                            trailingIcon = { if (mode == current) Icon(Icons.Rounded.Check, null) },
+                            onClick = {
+                                menu = false
+                                callbacks.onSetEncryption(mode)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (header?.muted == true) R.string.m3_unmute else R.string.m3_mute)) },
                         leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) },

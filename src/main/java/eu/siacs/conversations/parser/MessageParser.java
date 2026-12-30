@@ -149,6 +149,36 @@ public class MessageParser extends AbstractParser
         return null;
     }
 
+    private Message parseOmemo2Chat(
+            final im.conversations.android.xmpp.model.omemo2.Encrypted encrypted,
+            final Jid origin,
+            final Conversation conversation,
+            final int status,
+            final boolean catchup) {
+        final var manager = getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager.class);
+        try {
+            final var decrypted = manager.decrypt(encrypted, origin, catchup);
+            if (decrypted == null || decrypted.body() == null) {
+                return null;
+            }
+            final Message message =
+                    new Message(conversation, decrypted.body(), Message.ENCRYPTION_AXOLOTL, status);
+            message.setFingerprint(decrypted.fingerprint());
+            return message;
+        } catch (final eu.siacs.conversations.xmpp.manager.Omemo2Manager.NotForThisDeviceException e) {
+            return new Message(conversation, "", Message.ENCRYPTION_AXOLOTL_NOT_FOR_THIS_DEVICE, status);
+        } catch (final RuntimeException e) {
+            Log.d(
+                    Config.LOGTAG,
+                    conversation.getAccount().getJid().asBareJid()
+                            + ": could not decrypt omemo 2 message from "
+                            + origin
+                            + ": "
+                            + e.getMessage());
+            return catchup ? null : new Message(conversation, "", Message.ENCRYPTION_AXOLOTL_FAILED, status);
+        }
+    }
+
     private boolean handleErrorMessage(
             final Account account,
             final im.conversations.android.xmpp.model.stanza.Message packet) {
@@ -303,6 +333,10 @@ public class MessageParser extends AbstractParser
         final var replace = packet.getExtension(Replace.class);
         final var replacementId = replace == null ? null : replace.getId();
         final var axolotlEncrypted = packet.getOnlyExtension(Encrypted.class);
+        final var omemo2Encrypted =
+                packet.getOnlyExtension(im.conversations.android.xmpp.model.omemo2.Encrypted.class);
+        final var oxEncrypted =
+                packet.getOnlyExtension(im.conversations.android.xmpp.model.ox.OpenPgp.class);
         // TODO this can probably be refactored to be final
         int status;
         final Jid counterpart;
@@ -377,6 +411,7 @@ public class MessageParser extends AbstractParser
         if ((body != null && !bodyIsFallback)
                 || pgpEncrypted != null
                 || (axolotlEncrypted != null && axolotlEncrypted.hasExtension(Payload.class))
+                || (omemo2Encrypted != null && omemo2Encrypted.findChild("payload") != null)
                 || oobUrl != null) {
             final boolean conversationIsProbablyMuc =
                     isTypeGroupChat
@@ -460,6 +495,65 @@ public class MessageParser extends AbstractParser
             final Message message;
             if (pgpEncrypted != null) {
                 message = new Message(conversation, pgpEncrypted, Message.ENCRYPTION_PGP, status);
+            } else if (oxEncrypted != null && oxEncrypted.getContent() != null) {
+                final Jid origin;
+                if (conversationMultiMode) {
+                    final var user =
+                            getManager(MultiUserChatManager.class).getMucUser(packet, query);
+                    origin = user == null ? null : user.getRealJid();
+                    if (origin == null) {
+                        Log.d(Config.LOGTAG, "received OX message in anonymous conference");
+                        return;
+                    }
+                } else {
+                    origin = from;
+                }
+                Message decrypted;
+                try {
+                    final var result =
+                            getManager(eu.siacs.conversations.xmpp.manager.OxManager.class)
+                                    .decrypt(oxEncrypted, origin);
+                    if (result.body() == null) {
+                        return;
+                    }
+                    decrypted = new Message(conversation, result.body(), Message.ENCRYPTION_OX, status);
+                    if (result.verified()) {
+                        decrypted.setFingerprint(result.fingerprint());
+                    }
+                } catch (final Exception e) {
+                    Log.d(
+                            Config.LOGTAG,
+                            account.getJid().asBareJid()
+                                    + ": could not decrypt OX message from "
+                                    + origin
+                                    + ": "
+                                    + e.getMessage());
+                    decrypted = new Message(conversation, "", Message.ENCRYPTION_OX_FAILED, status);
+                }
+                message = decrypted;
+                if (conversationMultiMode) {
+                    message.setTrueCounterpart(origin);
+                }
+            } else if (omemo2Encrypted != null) {
+                final Jid origin;
+                if (conversationMultiMode) {
+                    final var user =
+                            getManager(MultiUserChatManager.class).getMucUser(packet, query);
+                    origin = user == null ? null : user.getRealJid();
+                    if (origin == null) {
+                        Log.d(Config.LOGTAG, "received omemo 2 message in anonymous conference");
+                        return;
+                    }
+                } else {
+                    origin = from;
+                }
+                message = parseOmemo2Chat(omemo2Encrypted, origin, conversation, status, query != null);
+                if (message == null) {
+                    return;
+                }
+                if (conversationMultiMode) {
+                    message.setTrueCounterpart(origin);
+                }
             } else if (axolotlEncrypted != null) {
                 final Jid origin;
                 if (conversationMultiMode) {
@@ -741,6 +835,18 @@ public class MessageParser extends AbstractParser
         } else { // no body
 
             final var conversation = mXmppConnectionService.find(account, counterpart.asBareJid());
+            if (omemo2Encrypted != null && !isTypeGroupChat) {
+                try {
+                    getManager(eu.siacs.conversations.xmpp.manager.Omemo2Manager.class)
+                            .decrypt(omemo2Encrypted, from, query != null);
+                } catch (final Exception e) {
+                    Log.d(
+                            Config.LOGTAG,
+                            account.getJid().asBareJid()
+                                    + ": invalid omemo 2 key transport message: "
+                                    + e.getMessage());
+                }
+            }
             if (axolotlEncrypted != null) {
                 final Jid origin;
                 if (conversation != null && conversation.getMode() == Conversation.MODE_MULTI) {
