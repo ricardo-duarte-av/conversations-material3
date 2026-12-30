@@ -270,3 +270,22 @@ data class TrustPrompt(
     /** Device lists or bundles are still being fetched. */
     val fetching: Boolean,
 )
+
+/** How loudly a group notifies. */
+enum class NotifyLevel { ALL, MENTIONS, NEVER }
+
+/** One room configuration switch (muc#roomconfig_*). */
+data class GroupOption(val label: String, val enabled: Boolean)
+
+/** What the group settings page shows and what the user may change there. */
+data class GroupSettings(
+    val name: String,
+    val subject: String,
+    val canEditName: Boolean,
+    val canEditSubject: Boolean,
+    /** Private, members-only group (true) or public channel (false). */
+    val privateGroup: Boolean,
+    val owner: Boolean,
+    val options: List<GroupOption>,
+    val notify: NotifyLevel,
+)

@@ -48,6 +48,9 @@ sealed interface Route {
 
     data object About : Route
 
+    /** Room settings of group [uuid]. */
+    data class GroupSettings(val uuid: String) : Route
+
     /** Restore a Conversations backup file. */
     data object Restore : Route
 }

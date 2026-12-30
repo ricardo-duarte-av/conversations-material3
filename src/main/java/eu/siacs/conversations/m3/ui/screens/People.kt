@@ -577,12 +577,12 @@ fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit,
         }
     val current = profile ?: return
     AvatarTheme(LocalThemePrefs.current.avatarColors, current.avatar, current.avatarColor) {
-        GroupInfoScreen(uuid, current, controller, onBack)
+        GroupInfoScreen(uuid, current, controller, onBack, navigate)
     }
 }
 
 @Composable
-private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: XmppController, onBack: () -> Unit) {
+private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: XmppController, onBack: () -> Unit, navigate: (Route) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var hatTarget by remember { mutableStateOf<ContactItem?>(null) }
     Scaffold(
@@ -593,7 +593,7 @@ private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: X
                 subtitle = { Text(current.address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = { controller.openGroupDetails(uuid) }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { navigate(Route.GroupSettings(uuid)) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Rounded.Settings, stringResource(R.string.m3_group_settings))
                     }
                 },
@@ -611,7 +611,7 @@ private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: X
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     HeroAction(Icons.Rounded.PermMedia, stringResource(R.string.m3_media)) { navigate(Route.MediaBrowser(uuid)) }
                     HeroAction(Icons.Rounded.Search, stringResource(R.string.m3_search_messages)) { navigate(Route.Search(uuid)) }
-                    HeroAction(Icons.Rounded.Settings, stringResource(R.string.m3_group_settings)) { controller.openGroupDetails(uuid) }
+                    HeroAction(Icons.Rounded.Settings, stringResource(R.string.m3_group_settings)) { navigate(Route.GroupSettings(uuid)) }
                 }
             }
             item(key = "members-label") { SectionLabel(stringResource(R.string.m3_members) + " · " + current.members.size) }

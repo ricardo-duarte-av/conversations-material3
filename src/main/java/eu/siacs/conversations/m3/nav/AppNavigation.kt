@@ -43,6 +43,7 @@ import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.KeysRoute
 import eu.siacs.conversations.m3.ui.screens.SearchRoute
 import eu.siacs.conversations.m3.ui.screens.RestoreRoute
+import eu.siacs.conversations.m3.ui.screens.GroupSettingsRoute
 import eu.siacs.conversations.m3.ui.screens.MediaBrowserRoute
 import eu.siacs.conversations.m3.ui.screens.MediaFileRoute
 import eu.siacs.conversations.m3.ui.screens.AccountsRoute
@@ -202,6 +203,8 @@ private fun Screen(
             )
         is Route.Keys -> KeysRoute(accountUuid = route.accountUuid, address = route.address, controller = controller, onBack = back)
         is Route.GroupInfo -> GroupInfoRoute(uuid = route.uuid, controller = controller, onBack = back, navigate = navigate)
+        is Route.GroupSettings ->
+            GroupSettingsRoute(uuid = route.uuid, controller = controller, onBack = back, onDestroyed = { resetTo(Route.Chats) })
         is Route.GroupCall -> GroupCallRoute(uuid = route.uuid, controller = controller, onBack = back)
         is Route.Media -> MediaViewerRoute(uuid = route.uuid, messageUuid = route.messageUuid, controller = controller, onBack = back)
         is Route.MediaFile -> MediaFileRoute(path = route.path, mime = route.mime, controller = controller, onBack = back)

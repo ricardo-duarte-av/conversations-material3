@@ -25,7 +25,6 @@ import eu.siacs.conversations.persistance.FileBackend
 import eu.siacs.conversations.services.CallIntegrationConnectionService
 import eu.siacs.conversations.services.XmppConnectionService
 import eu.siacs.conversations.ui.BlockContactDialog
-import eu.siacs.conversations.ui.ConferenceDetailsActivity
 import eu.siacs.conversations.ui.EditAccountActivity
 import eu.siacs.conversations.ui.RtpSessionActivity
 import eu.siacs.conversations.ui.util.PresenceSelector
@@ -661,9 +660,101 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
 
     // ---- legacy screens ------------------------------------------------------------------------
 
-    fun openGroupDetails(uuid: String) {
+    // ---- group settings ----------------------------------------------------------------------
+
+    fun groupSettings(uuid: String): eu.siacs.conversations.m3.model.GroupSettings? {
+        val conversation = conversation(uuid) ?: return null
+        if (conversation.mode != Conversation.MODE_MULTI) return null
+        val muc = conversation.mucOptions
+        val owner = (muc.self?.ranks(im.conversations.android.xmpp.model.muc.Affiliation.OWNER) == true)
+        val config = eu.siacs.conversations.ui.util.MucConfiguration.get(activity, muc)
+        val notify =
+            when {
+                Instant.MAX == conversation.mutedTill -> eu.siacs.conversations.m3.model.NotifyLevel.NEVER
+                conversation.alwaysNotify() -> eu.siacs.conversations.m3.model.NotifyLevel.ALL
+                else -> eu.siacs.conversations.m3.model.NotifyLevel.MENTIONS
+            }
+        return eu.siacs.conversations.m3.model.GroupSettings(
+            name = muc.roomConfigName.orEmpty(),
+            subject = muc.subject.orEmpty(),
+            canEditName = owner,
+            canEditSubject = muc.canChangeSubject(),
+            privateGroup = muc.isPrivateAndNonAnonymous,
+            owner = owner,
+            options = config.names.indices.map { eu.siacs.conversations.m3.model.GroupOption(config.names[it], config.values[it]) },
+            notify = notify,
+        )
+    }
+
+    private val onConfigurationPushed =
+        object : com.google.common.util.concurrent.FutureCallback<Void?> {
+            override fun onSuccess(result: Void?) {
+                toast(R.string.modified_conference_options)
+                bridge.invalidate()
+            }
+
+            override fun onFailure(t: Throwable) = toast(R.string.could_not_modify_conference_options)
+        }
+
+    private fun pushConfiguration(conversation: Conversation, options: Map<String, Any>) {
+        val future =
+            conversation.account.xmppConnection
+                .getManager(eu.siacs.conversations.xmpp.manager.MultiUserChatManager::class.java)
+                .pushConfiguration(conversation, options)
+        com.google.common.util.concurrent.Futures.addCallback(future, onConfigurationPushed, androidx.core.content.ContextCompat.getMainExecutor(activity))
+    }
+
+    /** Renames the room (owners) and changes its topic (when allowed); null leaves a field alone. */
+    fun setGroupInfo(uuid: String, name: String?, subject: String?) {
+        val service = service ?: return
         val conversation = conversation(uuid) ?: return
-        ConferenceDetailsActivity.open(activity, conversation)
+        val muc = conversation.mucOptions
+        if (subject != null && muc.canChangeSubject() && subject != muc.subject.orEmpty()) {
+            service.pushSubjectToConference(conversation, subject)
+        }
+        if (name != null && (muc.self?.ranks(im.conversations.android.xmpp.model.muc.Affiliation.OWNER) == true) && name != muc.roomConfigName.orEmpty()) {
+            pushConfiguration(conversation, mapOf("muc#roomconfig_persistentroom" to true, "muc#roomconfig_roomname" to name))
+        }
+    }
+
+    /** Pushes the room option switches, in the order [groupSettings] listed them. */
+    fun setGroupOptions(uuid: String, values: List<Boolean>) {
+        val conversation = conversation(uuid) ?: return
+        val config = eu.siacs.conversations.ui.util.MucConfiguration.get(activity, conversation.mucOptions)
+        if (values.size != config.values.size) return
+        pushConfiguration(conversation, config.toBundle(values.toBooleanArray()))
+    }
+
+    fun setNotifyLevel(uuid: String, level: eu.siacs.conversations.m3.model.NotifyLevel) {
+        val conversation = conversation(uuid) ?: return
+        if (level == eu.siacs.conversations.m3.model.NotifyLevel.NEVER) {
+            conversation.setMutedTill(Instant.MAX)
+        } else {
+            conversation.setMutedTill(null)
+            conversation.setAlwaysNotify(level == eu.siacs.conversations.m3.model.NotifyLevel.ALL)
+        }
+        service?.updateConversation(conversation)
+        bridge.invalidate()
+    }
+
+    /** Destroys the room on the server; [onDestroyed] runs on success. */
+    fun destroyGroup(uuid: String, onDestroyed: () -> Unit) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        val privateGroup = conversation.isPrivateAndNonAnonymous
+        com.google.common.util.concurrent.Futures.addCallback(
+            service.destroyRoom(conversation),
+            object : com.google.common.util.concurrent.FutureCallback<Void?> {
+                override fun onSuccess(result: Void?) {
+                    service.archiveConversation(conversation)
+                    bridge.invalidate()
+                    onDestroyed()
+                }
+
+                override fun onFailure(t: Throwable) = toast(if (privateGroup) R.string.could_not_destroy_room else R.string.could_not_destroy_channel)
+            },
+            androidx.core.content.ContextCompat.getMainExecutor(activity),
+        )
     }
 
     /** Every file shared in conversation [uuid], newest first. */

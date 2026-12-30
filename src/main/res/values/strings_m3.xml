@@ -330,4 +330,12 @@
     <string name="m3_trust_no_keys">No OMEMO keys found for this contact. Messages cannot be encrypted for them yet.</string>
     <string name="m3_restore_wait">Restoring your accounts and messages. This can take a while.</string>
     <string name="m3_restore_none">No backups found in the backup folder. Open a backup file instead.</string>
+    <string name="m3_group">Group chat</string>
+    <string name="m3_channel">Public channel</string>
+    <string name="m3_group_about">About</string>
+    <string name="m3_group_owner_only">Only owners can change these.</string>
+    <string name="m3_group_danger">Danger zone</string>
+    <string name="m3_notify_all">All</string>
+    <string name="m3_notify_mentions">Mentions</string>
+    <string name="m3_notify_never">Off</string>
 </resources>
