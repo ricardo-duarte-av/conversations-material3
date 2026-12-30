@@ -84,6 +84,8 @@ import eu.siacs.conversations.m3.model.AccountItem
 import eu.siacs.conversations.m3.model.ContactItem
 import eu.siacs.conversations.m3.model.ContactProfile
 import eu.siacs.conversations.m3.model.Presence
+import eu.siacs.conversations.m3.theme.AvatarTheme
+import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
@@ -326,6 +328,7 @@ fun ProfileRoute(
             value = withContext(Dispatchers.Default) { runCatching { Mappers.contactProfile(context, s, contact) }.getOrNull() ?: value }
         }
     val current = profile ?: return
+    AvatarTheme(LocalThemePrefs.current.avatarColors, current.avatar, current.avatarColor) {
     ProfileScreen(
         profile = current,
         onBack = onBack,
@@ -347,6 +350,7 @@ fun ProfileRoute(
         },
         onAdd = { controller.addContact(accountUuid, address) },
     )
+    }
 }
 
 @Composable
@@ -464,21 +468,15 @@ fun ProfileScreen(
 private fun ProfileHero(profile: ContactProfile) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(168.dp).background(
-                    MaterialTheme.colorScheme.primaryContainer,
-                    if (profile.isGroup) MaterialShapes.Cookie12Sided.toShape() else MaterialShapes.SoftBurst.toShape(),
-                ),
-            )
             Avatar(
                 profile.avatar,
                 profile.name,
                 profile.avatarColor,
-                size = 132.dp,
+                size = 144.dp,
                 isGroup = profile.isGroup,
                 modifier = Modifier.sharedItem(SharedKeys.chatAvatar(profile.conversationUuid ?: profile.address)),
             )
-            PresenceDot(profile.presence, Modifier.align(Alignment.BottomEnd).padding(14.dp), size = 22.dp)
+            PresenceDot(profile.presence, Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 24.dp)
         }
         Spacer(Modifier.height(16.dp))
         val status =
@@ -529,6 +527,13 @@ fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit)
             value = withContext(Dispatchers.Default) { runCatching { Mappers.groupProfile(context, conversation) }.getOrNull() ?: value }
         }
     val current = profile ?: return
+    AvatarTheme(LocalThemePrefs.current.avatarColors, current.avatar, current.avatarColor) {
+        GroupInfoScreen(uuid, current, controller, onBack)
+    }
+}
+
+@Composable
+private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: XmppController, onBack: () -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),

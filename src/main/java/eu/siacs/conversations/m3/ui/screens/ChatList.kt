@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +24,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum as OutlinedForum
+import androidx.compose.material.icons.outlined.Groups as OutlinedGroups
+import androidx.compose.material.icons.outlined.MarkChatUnread as OutlinedMarkChatUnread
+import androidx.compose.material.icons.outlined.Person as OutlinedPerson
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
@@ -45,11 +50,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AppBarWithSearch
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExpandedFullScreenSearchBar
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
@@ -253,6 +259,35 @@ fun ChatListScreen(
                 }
             }
         },
+        bottomBar = {
+            val unreadChats = state.chats.count { it.unread > 0 }
+            ShortNavigationBar {
+                ChatFilter.entries.forEach { f ->
+                    val selected = filter == f
+                    val (label, selectedIcon, icon) =
+                        when (f) {
+                            ChatFilter.ALL -> Triple(R.string.m3_filter_all, Icons.Rounded.Forum, Icons.Outlined.OutlinedForum)
+                            ChatFilter.UNREAD -> Triple(R.string.m3_filter_unread, Icons.Rounded.MarkChatUnread, Icons.Outlined.OutlinedMarkChatUnread)
+                            ChatFilter.GROUPS -> Triple(R.string.m3_filter_groups, Icons.Rounded.Groups, Icons.Outlined.OutlinedGroups)
+                            ChatFilter.PEOPLE -> Triple(R.string.m3_filter_people, Icons.Rounded.Person, Icons.Outlined.OutlinedPerson)
+                        }
+                    ShortNavigationBarItem(
+                        selected = selected,
+                        onClick = { filter = f },
+                        icon = {
+                            if (f == ChatFilter.UNREAD && unreadChats > 0) {
+                                BadgedBox(badge = { Badge { Text(unreadChats.toString()) } }) {
+                                    Icon(if (selected) selectedIcon else icon, null)
+                                }
+                            } else {
+                                Icon(if (selected) selectedIcon else icon, null)
+                            }
+                        },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+        },
         floatingActionButton = {
             FloatingActionButtonMenu(
                 expanded = fabExpanded,
@@ -307,32 +342,6 @@ fun ChatListScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ChatFilter.entries.forEach { f ->
-                    val label =
-                        when (f) {
-                            ChatFilter.ALL -> R.string.m3_filter_all
-                            ChatFilter.UNREAD -> R.string.m3_filter_unread
-                            ChatFilter.GROUPS -> R.string.m3_filter_groups
-                            ChatFilter.PEOPLE -> R.string.m3_filter_people
-                        }
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { filter = f },
-                        label = { Text(stringResource(label)) },
-                        leadingIcon =
-                            if (filter == f) {
-                                { Icon(Icons.Rounded.Done, null, Modifier.size(FilterChipDefaults.IconSize)) }
-                            } else {
-                                null
-                            },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                }
-            }
             AnimatedVisibility(
                 visible = problem != null,
                 enter = expandVertically() + fadeIn(),

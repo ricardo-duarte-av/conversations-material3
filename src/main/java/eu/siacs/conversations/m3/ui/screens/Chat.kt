@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -82,7 +83,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -121,6 +121,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -147,6 +149,8 @@ import eu.siacs.conversations.m3.model.Encryption
 import eu.siacs.conversations.m3.model.MessageItem
 import eu.siacs.conversations.m3.model.MessageKind
 import eu.siacs.conversations.m3.nav.Route
+import eu.siacs.conversations.m3.theme.AvatarTheme
+import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
@@ -288,6 +292,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
     val activity = context as? MainActivity
 
     val header = state.header
+    AvatarTheme(LocalThemePrefs.current.avatarColors, header?.avatar, header?.avatarColor ?: 0) {
     ChatScreen(
         uuid = uuid,
         state = state,
@@ -346,6 +351,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                 },
             ),
     )
+    }
 }
 
 @Composable
@@ -618,14 +624,24 @@ private fun DayChip(label: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Pulls the element up by [amount] so it overlaps what is above it, without leaving a gap below. */
+private fun Modifier.overlapAbove(amount: androidx.compose.ui.unit.Dp): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val shift = amount.roundToPx()
+        layout(placeable.width, (placeable.height - shift).coerceAtLeast(0)) { placeable.place(0, -shift) }
+    }
+
 /** Expressive bubble shape: large radius, tightened on the sender side within a group. */
-private fun bubbleShape(outgoing: Boolean, first: Boolean, last: Boolean): Shape {
-    val big = 24.dp
-    val small = 6.dp
+private fun bubbleShape(outgoing: Boolean, last: Boolean): Shape {
+    // Sender-side top corner is always tight (the "tail"); inside a run of consecutive messages the
+    // sender-side bottom corner of every message but the last tightens too, so the run reads as one.
+    val big = 20.dp
+    val small = 4.dp
     return if (outgoing) {
-        RoundedCornerShape(topStart = big, topEnd = if (first) big else small, bottomEnd = if (last) big else small, bottomStart = big)
+        RoundedCornerShape(topStart = big, topEnd = small, bottomEnd = if (last) big else small, bottomStart = big)
     } else {
-        RoundedCornerShape(topStart = if (first) big else small, topEnd = big, bottomEnd = big, bottomStart = if (last) big else small)
+        RoundedCornerShape(topStart = small, topEnd = big, bottomEnd = big, bottomStart = if (last) big else small)
     }
 }
 
@@ -682,16 +698,17 @@ private fun MessageRow(
                     modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
                 )
             }
-            Bubble(message, row.first, row.last, onLongPress, callbacks)
+            Bubble(message, row.last, onLongPress, callbacks)
             if (message.reactions.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(top = 2.dp, start = 8.dp, end = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp).overlapAbove(10.dp).zIndex(1f),
                 ) {
                     message.reactions.forEach { reaction ->
                         Surface(
                             onClick = { callbacks.onReact(message.uuid, reaction.emoji) },
                             shape = CircleShape,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
                             color =
                                 if (reaction.mine) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor =
@@ -713,13 +730,12 @@ private fun MessageRow(
 @Composable
 private fun Bubble(
     message: MessageItem,
-    first: Boolean,
     last: Boolean,
     onLongPress: () -> Unit,
     callbacks: ChatCallbacks,
 ) {
     val outgoing = message.outgoing
-    val shape = bubbleShape(outgoing, first, last)
+    val shape = bubbleShape(outgoing, last)
     val failed = message.error != null
     val container =
         when {
@@ -952,7 +968,7 @@ private fun LocationContent() {
 private fun TypingBubble(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "typing")
     Row(modifier.padding(vertical = 6.dp)) {
-        Surface(shape = bubbleShape(false, true, true), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = bubbleShape(false, true), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(3) { index ->
                     val offset by
@@ -1004,27 +1020,15 @@ private fun Composer(
                     IconButton(onClick = onCancelEdit) { Icon(Icons.Rounded.Close, stringResource(R.string.m3_cancel)) }
                 }
             }
-            AnimatedVisibility(attachOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                    HorizontalFloatingToolbar(expanded = true) {
-                        AttachAction(Icons.Rounded.Image, R.string.m3_gallery) {
-                            attachOpen = false
-                            callbacks.onPickMedia()
-                        }
-                        AttachAction(Icons.Rounded.PhotoCamera, R.string.m3_camera) {
-                            attachOpen = false
-                            callbacks.onTakePhoto()
-                        }
-                        AttachAction(Icons.AutoMirrored.Rounded.InsertDriveFile, R.string.m3_file) {
-                            attachOpen = false
-                            callbacks.onPickFile()
-                        }
-                        AttachAction(Icons.Rounded.Mic, R.string.m3_voice) {
-                            attachOpen = false
-                            callbacks.onRecordVoice()
-                        }
-                    }
-                }
+            if (attachOpen) {
+                AttachSheet(
+                    onDismiss = { attachOpen = false },
+                    onPick = { action ->
+                        attachOpen = false
+                        action()
+                    },
+                    callbacks = callbacks,
+                )
             }
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
                 val rotation by androidx.compose.animation.core.animateFloatAsState(if (attachOpen) 45f else 0f, label = "attach")
@@ -1095,9 +1099,62 @@ private fun Composer(
 }
 
 @Composable
-private fun AttachAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, onClick: () -> Unit) {
-    IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-        Icon(icon, stringResource(label))
+private fun AttachSheet(onDismiss: () -> Unit, onPick: (() -> Unit) -> Unit, callbacks: ChatCallbacks) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.m3_attach),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 24.dp, bottom = 16.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            AttachOption(
+                Icons.Rounded.Image,
+                R.string.m3_gallery,
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { onPick(callbacks.onPickMedia) }
+            AttachOption(
+                Icons.Rounded.PhotoCamera,
+                R.string.m3_camera,
+                MaterialTheme.colorScheme.secondaryContainer,
+                MaterialTheme.colorScheme.onSecondaryContainer,
+            ) { onPick(callbacks.onTakePhoto) }
+            AttachOption(
+                Icons.AutoMirrored.Rounded.InsertDriveFile,
+                R.string.m3_file,
+                MaterialTheme.colorScheme.tertiaryContainer,
+                MaterialTheme.colorScheme.onTertiaryContainer,
+            ) { onPick(callbacks.onPickFile) }
+            AttachOption(
+                Icons.Rounded.Mic,
+                R.string.m3_voice,
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { onPick(callbacks.onRecordVoice) }
+        }
+    }
+}
+
+@Composable
+private fun AttachOption(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: Int,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(
+            onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            modifier = Modifier.size(IconButtonDefaults.largeContainerSize()),
+        ) { Icon(icon, null, Modifier.size(IconButtonDefaults.largeIconSize)) }
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
     }
 }
 

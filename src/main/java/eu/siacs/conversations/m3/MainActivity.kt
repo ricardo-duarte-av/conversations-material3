@@ -76,7 +76,12 @@ class MainActivity :
 
     private fun readThemePrefs(): ThemePrefs {
         val settings = AppSettings(this)
-        return ThemePrefs(settings.desiredNightMode, settings.isDynamicColorsDesired)
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        return ThemePrefs(
+            settings.desiredNightMode,
+            settings.isDynamicColorsDesired,
+            prefs.getBoolean(eu.siacs.conversations.m3.theme.AVATAR_COLORS_KEY, true),
+        )
     }
 
     fun refreshThemePrefs() {

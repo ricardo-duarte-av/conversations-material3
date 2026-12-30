@@ -214,9 +214,8 @@ private fun LazyListScope.switchGroup(prefs: SharedPreferences, items: List<Swit
         val context = LocalContext.current
         val checked = rememberPref(prefs, pref.key) { it.getBoolean(pref.key, context.boolDefault(pref.default)) }
         SegmentedListItem(
-            checked = checked,
-            onCheckedChange = {
-                prefs.edit().putBoolean(pref.key, it).apply()
+            onClick = {
+                prefs.edit().putBoolean(pref.key, !checked).apply()
                 onChanged(pref.key)
             },
             shapes = ListItemDefaults.segmentedShapes(index, items.size),
@@ -255,7 +254,6 @@ private fun ChoiceRow(
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     choices.forEachIndexed { i, choice ->
                         SegmentedListItem(
-                            selected = choice.value == current,
                             onClick = {
                                 prefs.edit().putString(key, choice.value).apply()
                                 open = false
@@ -420,10 +418,20 @@ private fun LazyListScope.appearance(context: Context, prefs: SharedPreferences)
                     R.string.m3_pref_colorful_bubbles_summary,
                 ),
             )
+            add(
+                SwitchPref(
+                    eu.siacs.conversations.m3.theme.AVATAR_COLORS_KEY,
+                    R.bool.m3_avatar_colors,
+                    R.string.m3_pref_avatar_colors,
+                    R.string.m3_pref_avatar_colors_summary,
+                ),
+            )
             add(SwitchPref(AppSettings.SHOW_AVATARS_11, R.bool.show_avatars, R.string.m3_pref_show_avatars, R.string.m3_pref_show_avatars_summary))
             add(SwitchPref(AppSettings.LARGE_FONT, R.bool.large_font, R.string.pref_large_font, R.string.pref_large_font_summary))
         }
-    switchGroup(prefs, switches) { key -> if (key == AppSettings.DYNAMIC_COLORS) applyTheme(context) }
+    switchGroup(prefs, switches) { key ->
+        if (key == AppSettings.DYNAMIC_COLORS || key == eu.siacs.conversations.m3.theme.AVATAR_COLORS_KEY) applyTheme(context)
+    }
 }
 
 @Composable

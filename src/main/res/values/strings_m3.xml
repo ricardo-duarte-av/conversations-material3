@@ -153,4 +153,6 @@
     <string name="m3_server">Server</string>
     <string name="m3_own_fingerprint">Your OMEMO fingerprint</string>
     <string name="m3_accounts_summary">Your XMPP addresses, status, devices</string>
+    <string name="m3_pref_avatar_colors">Chat colors from avatar</string>
+    <string name="m3_pref_avatar_colors_summary">Tint each conversation with the colors of its avatar</string>
 </resources>

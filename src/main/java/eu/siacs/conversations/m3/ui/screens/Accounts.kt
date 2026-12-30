@@ -174,17 +174,11 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             item(key = "hero") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier.size(164.dp).background(
-                                if (account.error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                                MaterialShapes.Cookie12Sided.toShape(),
-                            ),
-                        )
                         Avatar(
                             account.avatar,
                             account.displayName,
                             account.avatarColor,
-                            size = 128.dp,
+                            size = 144.dp,
                             modifier = Modifier.sharedItem("account-avatar-" + account.uuid),
                         )
                     }
@@ -199,8 +193,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             item(key = "label") { SectionLabel(stringResource(R.string.m3_account)) }
             item(key = "enabled") {
                 SegmentedListItem(
-                    checked = account.enabled,
-                    onCheckedChange = { controller.setAccountEnabled(uuid, it) },
+                    onClick = { controller.setAccountEnabled(uuid, !account.enabled) },
                     shapes = ListItemDefaults.segmentedShapes(0, 3),
                     colors = segmentedContainerColors(),
                     leadingContent = { Icon(Icons.Rounded.PowerSettingsNew, null) },
