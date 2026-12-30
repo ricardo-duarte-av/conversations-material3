@@ -293,22 +293,22 @@ class ScreenshotTest(private val dark: Boolean) {
     fun settings() = snap("09_settings") { SettingsRoute({}, {}) }
 
     @Test
-    fun settingsAppearance() = snap("10_settings_appearance") { SettingsPageRoute(SettingsSection.APPEARANCE) {} }
+    fun settingsAppearance() = snap("10_settings_appearance") { SettingsPageRoute(SettingsSection.APPEARANCE, onBack = {}) }
 
     @Test
-    fun settingsPrivacy() = snap("11_settings_privacy") { SettingsPageRoute(SettingsSection.PRIVACY) {} }
+    fun settingsPrivacy() = snap("11_settings_privacy") { SettingsPageRoute(SettingsSection.PRIVACY, onBack = {}) }
 
     @Test
     fun about() = snap("12_about") { AboutRoute {} }
 
     @Test
-    fun settingsSecurity() = snap("13_settings_security") { SettingsPageRoute(SettingsSection.SECURITY) {} }
+    fun settingsSecurity() = snap("13_settings_security") { SettingsPageRoute(SettingsSection.SECURITY, onBack = {}) }
 
     @Test
-    fun settingsNotifications() = snap("14_settings_notifications") { SettingsPageRoute(SettingsSection.NOTIFICATIONS) {} }
+    fun settingsNotifications() = snap("14_settings_notifications") { SettingsPageRoute(SettingsSection.NOTIFICATIONS, onBack = {}) }
 
     @Test
-    fun settingsBackup() = snap("15_settings_backup") { SettingsPageRoute(SettingsSection.BACKUP) {} }
+    fun settingsBackup() = snap("15_settings_backup") { SettingsPageRoute(SettingsSection.BACKUP, onBack = {}) }
 
     @Test
     fun keys() =
