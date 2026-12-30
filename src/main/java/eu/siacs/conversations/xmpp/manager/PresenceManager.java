@@ -310,6 +310,13 @@ public class PresenceManager extends AbstractManager {
         if (pgpSignature != null) {
             presence.addExtension(new Signed(pgpSignature));
         }
+        // XEP-0153: advertise the hash of our vCard photo (published alongside the PEP avatar)
+        final var avatarHash = account.getAvatar();
+        if (VCardUpdate.isValidSHA1(avatarHash)) {
+            final var update = presence.addExtension(new VCardUpdate());
+            update.addExtension(new im.conversations.android.xmpp.model.vcard.update.Photo())
+                    .setContent(avatarHash);
+        }
 
         final var lastActivity = service.getLastActivity();
         if (lastActivity > 0 && withIdle) {

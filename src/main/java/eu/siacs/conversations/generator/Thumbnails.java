@@ -65,7 +65,7 @@ final class Thumbnails {
                                     bitmap.getHeight()));
             message.setFileMetadata(metadata);
             return hash;
-        } catch (final RuntimeException | java.io.IOException e) {
+        } catch (final Exception e) {
             Log.d(Config.LOGTAG, "could not compute blurhash", e);
             return null;
         }

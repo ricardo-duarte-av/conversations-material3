@@ -1,5 +1,30 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.Immutable
+import androidx.compose.material3.FilledIconButton
+import kotlinx.coroutines.launch
+import eu.siacs.conversations.m3.ui.components.AppBottomSheet
+import eu.siacs.conversations.m3.model.HatTag
+import eu.siacs.conversations.m3.model.HatForm
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -328,10 +353,14 @@ fun ProfileRoute(
             val s = service ?: return@produceState
             value = withContext(Dispatchers.Default) { runCatching { Mappers.contactProfile(context, s, contact) }.getOrNull() ?: value }
         }
+    val card by produceState<List<CardLine>?>(null, accountUuid, address) {
+        value = controller.fetchProfile(accountUuid, address)?.let(::cardLines).orEmpty()
+    }
     val current = profile ?: return
     AvatarTheme(LocalThemePrefs.current.avatarColors, current.avatar, current.avatarColor) {
     ProfileScreen(
         profile = current,
+        card = card,
         onBack = onBack,
         onMessage = {
             val uuid = current.conversationUuid ?: controller.startChat(accountUuid, address)
@@ -364,6 +393,7 @@ fun ProfileScreen(
     onBlock: () -> Unit,
     onRemove: () -> Unit,
     onAdd: () -> Unit,
+    card: List<CardLine>? = emptyList(),
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -394,6 +424,23 @@ fun ProfileScreen(
                     if (!profile.isGroup) {
                         HeroAction(Icons.Rounded.Call, stringResource(R.string.m3_voice_call)) { onCall(false) }
                         HeroAction(Icons.Rounded.Videocam, stringResource(R.string.m3_video_call)) { onCall(true) }
+                    }
+                }
+            }
+            if (!profile.isGroup && card != emptyList<CardLine>()) {
+                item(key = "card-label") { SectionLabel(stringResource(R.string.m3_contact_card)) }
+                if (card == null) {
+                    item(key = "card-loading") {
+                        Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                    }
+                } else {
+                    itemsIndexed(card, key = { _, line -> "card-" + line.label }) { index, line ->
+                        SegmentedListItem(
+                            shapes = ListItemDefaults.segmentedShapes(index, card.size),
+                            colors = segmentedContainerColors(),
+                            leadingContent = { Icon(line.icon, null) },
+                            supportingContent = { Text(line.value) },
+                        ) { Text(stringResource(line.label)) }
                     }
                 }
             }
@@ -535,6 +582,7 @@ fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit)
 @Composable
 private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: XmppController, onBack: () -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var hatTarget by remember { mutableStateOf<ContactItem?>(null) }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -572,12 +620,145 @@ private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: X
             }
             itemsIndexed(current.members, key = { i, m -> "m$i-" + m.address }) { index, member ->
                 SegmentedListItem(
+                    onClick = { if (current.canManageHats && member.realJid != null) hatTarget = member },
                     shapes = ListItemDefaults.segmentedShapes(index, current.members.size),
                     colors = segmentedContainerColors(),
                     leadingContent = { Avatar(null, member.name, member.avatarColor, size = 40.dp) },
-                    supportingContent = { Text(member.subtitle) },
+                    supportingContent = {
+                        Column {
+                            Text(member.subtitle)
+                            if (member.hats.isNotEmpty()) HatChips(member.hats, Modifier.padding(top = 6.dp))
+                        }
+                    },
                 ) { Text(member.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
+    hatTarget?.let { member -> HatSheet(uuid, member, controller, onDismiss = { hatTarget = null }) }
 }
+
+/** XEP-0317 hats as small tonal labels, tinted by the hue the group assigned. */
+@Composable
+private fun HatChips(hats: List<HatTag>, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        hats.forEach { hat -> HatLabel(hat) }
+    }
+}
+
+@Composable
+private fun HatLabel(hat: HatTag, trailing: (@Composable () -> Unit)? = null) {
+    val dark = isSystemInDarkTheme()
+    val container =
+        hat.hue?.let { Color.hsl(it.coerceIn(0f, 360f), 0.55f, if (dark) 0.30f else 0.88f) }
+            ?: MaterialTheme.colorScheme.tertiaryContainer
+    val content =
+        hat.hue?.let { Color.hsl(it.coerceIn(0f, 360f), 0.6f, if (dark) 0.88f else 0.22f) }
+            ?: MaterialTheme.colorScheme.onTertiaryContainer
+    Surface(shape = MaterialTheme.shapes.small, color = container, contentColor = content) {
+        Row(Modifier.padding(start = 8.dp, end = if (trailing == null) 8.dp else 2.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(hat.title, style = MaterialTheme.typography.labelMedium)
+            trailing?.invoke()
+        }
+    }
+}
+
+/** Admin sheet: the member's hats (tap × to take one off) and the group's hats to add. */
+@Composable
+private fun HatSheet(uuid: String, member: ContactItem, controller: XmppController, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val memberJid = member.realJid ?: return
+    var addForm by remember { mutableStateOf<HatForm?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(uuid) {
+        addForm = controller.hatForm(uuid, add = true)
+        loading = false
+    }
+    var newHat by remember { mutableStateOf("") }
+    fun change(add: Boolean, hat: String, title: String? = null) {
+        busy = true
+        scope.launch {
+            val form = if (add) addForm else controller.hatForm(uuid, add = false)
+            val ok = form != null && controller.submitHat(uuid, form, memberJid, hat, title)
+            busy = false
+            if (ok) onDismiss()
+        }
+    }
+    AppBottomSheet(onDismiss = onDismiss, title = member.name) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            SectionLabel(stringResource(R.string.m3_hats))
+            if (member.hats.isEmpty()) {
+                Text(stringResource(R.string.m3_not_set), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    member.hats.forEach { hat ->
+                        InputChip(
+                            selected = true,
+                            enabled = !busy,
+                            onClick = { change(add = false, hat = hat.uri) },
+                            label = { Text(hat.title) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, stringResource(R.string.m3_remove_hat), Modifier.size(InputChipDefaults.IconSize)) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.m3_add_hat))
+            val form = addForm
+            when {
+                loading -> Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                form != null && form.titleField != null ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newHat,
+                            onValueChange = { newHat = it },
+                            label = { Text(stringResource(R.string.m3_hat_title)) },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledIconButton(
+                            onClick = { change(add = true, hat = hatUri(newHat), title = newHat.trim()) },
+                            enabled = !busy && newHat.isNotBlank(),
+                            shapes = IconButtonDefaults.shapes(),
+                        ) { Icon(Icons.Rounded.Add, stringResource(R.string.m3_add_hat)) }
+                    }
+                form == null || form.options.isEmpty() ->
+                    Text(stringResource(R.string.m3_hats_unsupported), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else ->
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val worn = member.hats.map { it.uri }.toSet()
+                        form.options.filter { it.first !in worn }.forEach { (value, label) ->
+                            AssistChip(
+                                enabled = !busy,
+                                onClick = { change(add = true, hat = value) },
+                                label = { Text(label) },
+                                leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(AssistChipDefaults.IconSize)) },
+                            )
+                        }
+                    }
+            }
+        }
+    }
+}
+
+/** A stable URI for a free-form hat title, as XEP-0317 identifies hats by URI. */
+private fun hatUri(title: String): String =
+    "urn:xmpp:hats:" + title.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+/** One filled field of a contact's vCard, as shown on their profile. */
+@Immutable
+data class CardLine(val label: Int, val value: String, val icon: ImageVector)
+
+private fun cardLines(card: eu.siacs.conversations.entities.ProfileCard): List<CardLine> =
+    listOfNotNull(
+        card.fullName?.let { CardLine(R.string.m3_full_name, it, Icons.Rounded.Person) },
+        listOfNotNull(card.title, card.organisation).takeIf { it.isNotEmpty() }?.let {
+            CardLine(R.string.m3_organisation, it.joinToString(" · "), Icons.Rounded.Work)
+        },
+        card.email?.let { CardLine(R.string.m3_email, it, Icons.Rounded.Email) },
+        card.phone?.let { CardLine(R.string.m3_phone, it, Icons.Rounded.Phone) },
+        card.url?.let { CardLine(R.string.m3_website, it, Icons.Rounded.Language) },
+        card.birthday?.let { CardLine(R.string.m3_birthday, it, Icons.Rounded.Cake) },
+        card.note?.let { CardLine(R.string.m3_about, it, Icons.Rounded.Info) },
+    )

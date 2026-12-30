@@ -188,4 +188,25 @@
     <string name="m3_spoiler_summary">Hide the next message until it is tapped</string>
     <string name="m3_tap_to_reveal">Tap to reveal</string>
     <string name="m3_retract_failed">This message cannot be deleted for everyone</string>
+    <string name="m3_contact_card">Contact card</string>
+    <string name="m3_contact_card_summary">Name, organisation, email and more, published as vCard and vCard4</string>
+    <string name="m3_full_name">Full name</string>
+    <string name="m3_nickname">Nickname</string>
+    <string name="m3_organisation">Organisation</string>
+    <string name="m3_job_title">Job title</string>
+    <string name="m3_email">Email</string>
+    <string name="m3_phone">Phone</string>
+    <string name="m3_website">Website</string>
+    <string name="m3_about">About</string>
+    <string name="m3_birthday">Birthday (YYYY-MM-DD)</string>
+    <string name="m3_profile_saved">Profile published</string>
+    <string name="m3_profile_save_failed">Could not publish your profile</string>
+    <string name="m3_loading">Loading…</string>
+    <string name="m3_hats">Hats</string>
+    <string name="m3_add_hat">Add hat</string>
+    <string name="m3_remove_hat">Remove hat</string>
+    <string name="m3_hat_failed">The group did not accept the hat change</string>
+    <string name="m3_hats_unsupported">This group does not let you manage hats</string>
+    <string name="m3_no_contact_card">No contact card published</string>
+    <string name="m3_hat_title">New hat</string>
 </resources>

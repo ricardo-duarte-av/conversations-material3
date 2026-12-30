@@ -456,6 +456,9 @@ object Mappers {
                     presence = Presence.NONE,
                     avatar = null,
                     avatarColor = user.avatarBackgroundColor,
+                    hats = user.hats.map { hat -> eu.siacs.conversations.m3.model.HatTag(hat.uri(), hat.title(), hat.hue()?.toFloat()) },
+                    nick = user.resource(),
+                    realJid = user.realJid?.asBareJid()?.toString(),
                 )
             }.sortedBy { it.name.lowercase() }
         return ContactProfile(
@@ -475,6 +478,11 @@ object Mappers {
             isGroup = true,
             members = members,
             subject = conversation.mucOptions.subject,
+            canManageHats =
+                conversation.mucOptions.self?.affiliation.let {
+                    it == im.conversations.android.xmpp.model.muc.Affiliation.ADMIN ||
+                        it == im.conversations.android.xmpp.model.muc.Affiliation.OWNER
+                },
         )
     }
 

@@ -148,6 +148,11 @@ data class ContactItem(
     val avatar: AvatarKey?,
     val avatarColor: Int,
     val groups: List<String> = emptyList(),
+    /** XEP-0317 hats worn in the group this member list belongs to. */
+    val hats: List<HatTag> = emptyList(),
+    /** Group nick and real address, for hat management. */
+    val nick: String? = null,
+    val realJid: String? = null,
 )
 
 @Immutable
@@ -168,6 +173,23 @@ data class ContactProfile(
     val isGroup: Boolean,
     val members: List<ContactItem> = emptyList(),
     val subject: String? = null,
+    /** Whether we may assign and remove XEP-0317 hats (group admin or owner). */
+    val canManageHats: Boolean = false,
+)
+
+/** A XEP-0317 hat: its title and the hue (0–360) the group gave it, if any. */
+@Immutable
+data class HatTag(val uri: String, val title: String, val hue: Float?)
+
+/** The form a group returns for adding or removing a hat. */
+data class HatForm(
+    val sessionId: String?,
+    val node: String,
+    val jidField: String,
+    val hatField: String,
+    val options: List<Pair<String, String>>,
+    /** Set when the group takes a free-form hat (title plus URI) instead of a list. */
+    val titleField: String? = null,
 )
 
 @Immutable

@@ -151,4 +151,55 @@ public class VCardManager extends AbstractManager {
                 },
                 MoreExecutors.directExecutor());
     }
+
+    /**
+     * The profile of [address]: XEP-0292 vCard4 from PEP, completed with XEP-0054 vCard-temp
+     * fields. Missing cards are not an error.
+     */
+    public ListenableFuture<eu.siacs.conversations.entities.ProfileCard> fetchProfile(final Jid address) {
+        final var vCard4 =
+                Futures.catching(
+                        getManager(PubSubManager.class)
+                                .fetchMostRecentItem(
+                                        address.asBareJid(),
+                                        eu.siacs.conversations.xml.Namespace.VCARD4_NODE,
+                                        im.conversations.android.xmpp.model.vcard4.VCard4.class),
+                        Exception.class,
+                        ex -> null,
+                        MoreExecutors.directExecutor());
+        final var vCardTemp =
+                Futures.catching(retrieve(address.asBareJid()), Exception.class, ex -> null, MoreExecutors.directExecutor());
+        return Futures.whenAllComplete(vCard4, vCardTemp)
+                .call(
+                        () ->
+                                eu.siacs.conversations.entities.ProfileCard.fromVCard4(Futures.getDone(vCard4))
+                                        .mergeMissing(
+                                                eu.siacs.conversations.entities.ProfileCard.fromVCardTemp(
+                                                        Futures.getDone(vCardTemp))),
+                        MoreExecutors.directExecutor());
+    }
+
+    /** Publishes our profile as both vCard-temp (keeping its PHOTO) and vCard4. */
+    public ListenableFuture<Void> publishProfile(final eu.siacs.conversations.entities.ProfileCard card) {
+        final var address = getAccount().getJid().asBareJid();
+        final var existing =
+                Futures.catching(retrieve(address), Exception.class, ex -> new VCard(), MoreExecutors.directExecutor());
+        final var vCardTemp =
+                Futures.transformAsync(
+                        existing,
+                        vCard -> {
+                            final VCard target = vCard == null ? new VCard() : vCard;
+                            card.applyTo(target);
+                            return publish(address, target);
+                        },
+                        MoreExecutors.directExecutor());
+        final var vCard4 =
+                getManager(PepManager.class)
+                        .publishSingleton(
+                                card.toVCard4(),
+                                eu.siacs.conversations.xml.Namespace.VCARD4_NODE,
+                                im.conversations.android.xmpp.NodeConfiguration.PRESENCE);
+        return Futures.transform(
+                Futures.allAsList(vCardTemp, vCard4), results -> null, MoreExecutors.directExecutor());
+    }
 }

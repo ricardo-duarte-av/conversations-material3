@@ -43,6 +43,9 @@ import eu.siacs.conversations.xmpp.manager.JingleManager
 import java.time.Instant
 
 /** Performs user actions against the XMPP backend on behalf of the Compose UI. */
+private const val HATS_ADD = "urn:xmpp:hats:commands:don"
+private const val HATS_REMOVE = "urn:xmpp:hats:commands:doff"
+
 class XmppController(private val activity: MainActivity, private val bridge: XmppBridge) {
 
     private val service: XmppConnectionService?
@@ -656,4 +659,112 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
             save()
         }
     }
+
+    // ---- XEP-0317 hats -------------------------------------------------------------------------
+
+    /** Starts the group's "add hat" or "remove hat" command and returns its form. */
+    suspend fun hatForm(uuid: String, add: Boolean): eu.siacs.conversations.m3.model.HatForm? {
+        val conversation = conversation(uuid) ?: return null
+        val connection = conversation.account.xmppConnection ?: return null
+        val node = if (add) HATS_ADD else HATS_REMOVE
+        val stage =
+            runCatching {
+                connection
+                    .getManager(eu.siacs.conversations.xmpp.manager.AdHocCommandsManager::class.java)
+                    .command(conversation.address.asBareJid(), node)
+                    .await()
+            }.getOrNull() as? eu.siacs.conversations.xmpp.manager.AdHocCommandsManager.Executing ?: return null
+        val data = stage.data() ?: return null
+        val fields = data.fields
+        val jidField =
+            fields.firstOrNull { it.type == im.conversations.android.xmpp.model.data.Field.Type.JID_SINGLE }?.fieldName ?: return null
+        val listField = fields.firstOrNull { it.type == im.conversations.android.xmpp.model.data.Field.Type.LIST_SINGLE }?.fieldName
+        val textFields = fields.filter { it.type == im.conversations.android.xmpp.model.data.Field.Type.TEXT_SINGLE }.mapNotNull { it.fieldName }
+        val uriField = textFields.firstOrNull { it.contains("uri", ignoreCase = true) }
+        val titleField = textFields.firstOrNull { it.contains("title", ignoreCase = true) }
+        val hatField = listField ?: uriField ?: textFields.firstOrNull() ?: return null
+        val options =
+            fields.first { it.fieldName == hatField }
+                .getExtensions(im.conversations.android.xmpp.model.data.Option::class.java)
+                .mapNotNull { option ->
+                    val value = option.findChildContent("value") ?: return@mapNotNull null
+                    value to (option.getAttribute("label") ?: value)
+                }
+        return eu.siacs.conversations.m3.model.HatForm(
+            stage.sessionId(),
+            node,
+            jidField,
+            hatField,
+            options,
+            titleField = if (listField == null) titleField else null,
+        )
+    }
+
+    /** Completes a hat form for [memberJid]; returns whether the group accepted it. */
+    suspend fun submitHat(
+        uuid: String,
+        form: eu.siacs.conversations.m3.model.HatForm,
+        memberJid: String,
+        hat: String,
+        title: String? = null,
+    ): Boolean {
+        val conversation = conversation(uuid) ?: return false
+        val connection = conversation.account.xmppConnection ?: return false
+        val ok =
+            runCatching {
+                connection
+                    .getManager(eu.siacs.conversations.xmpp.manager.AdHocCommandsManager::class.java)
+                    .command(
+                        conversation.address.asBareJid(),
+                        form.node,
+                        im.conversations.android.xmpp.model.commands.Command.Action.COMPLETE,
+                        form.sessionId,
+                        buildMap<String, Any> {
+                            put(form.jidField, memberJid)
+                            put(form.hatField, hat)
+                            if (form.titleField != null && title != null) put(form.titleField, title)
+                        },
+                    ).await()
+            }.getOrNull() is eu.siacs.conversations.xmpp.manager.AdHocCommandsManager.Completed
+        if (!ok) toast(R.string.m3_hat_failed)
+        bridge.invalidate()
+        return ok
+    }
+
+    // ---- profile (XEP-0054 + XEP-0292) ----------------------------------------------------------
+
+    suspend fun fetchProfile(accountUuid: String, address: String? = null): eu.siacs.conversations.entities.ProfileCard? {
+        val account = account(accountUuid) ?: return null
+        val connection = account.xmppConnection ?: return null
+        val jid = address?.let { runCatching { Jid.of(it) }.getOrNull() } ?: account.jid.asBareJid()
+        return runCatching {
+            connection.getManager(eu.siacs.conversations.xmpp.manager.VCardManager::class.java).fetchProfile(jid).await()
+        }.getOrNull()
+    }
+
+    suspend fun publishProfile(accountUuid: String, card: eu.siacs.conversations.entities.ProfileCard): Boolean {
+        val account = account(accountUuid) ?: return false
+        val connection = account.xmppConnection ?: return false
+        val ok =
+            runCatching {
+                connection.getManager(eu.siacs.conversations.xmpp.manager.VCardManager::class.java).publishProfile(card).await()
+            }.isSuccess
+        toast(if (ok) R.string.m3_profile_saved else R.string.m3_profile_save_failed)
+        return ok
+    }
 }
+
+/** Suspends until this Guava future completes, without kotlinx-coroutines-guava. */
+private suspend fun <T> com.google.common.util.concurrent.ListenableFuture<T>.await(): T =
+    kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        Futures.addCallback(
+            this,
+            object : FutureCallback<T> {
+                override fun onSuccess(result: T) = continuation.resumeWith(Result.success(result))
+
+                override fun onFailure(t: Throwable) = continuation.resumeWith(Result.failure(t))
+            },
+            MoreExecutors.directExecutor(),
+        )
+        continuation.invokeOnCancellation { cancel(false) }
+    }

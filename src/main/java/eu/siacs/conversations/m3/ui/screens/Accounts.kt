@@ -1,6 +1,22 @@
 package eu.siacs.conversations.m3.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import kotlinx.coroutines.launch
+import eu.siacs.conversations.m3.ui.components.AppBottomSheet
+import eu.siacs.conversations.entities.ProfileCard
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.ContactPage
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -173,6 +189,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
     var confirmDelete by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
     var editStatus by remember { mutableStateOf(false) }
+    var editCard by remember { mutableStateOf(false) }
     val avatarPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) controller.publishAvatar(uuid, uri)
@@ -227,7 +244,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             item(key = "nick") {
                 SegmentedListItem(
                     onClick = { editName = true },
-                    shapes = ListItemDefaults.segmentedShapes(0, 2),
+                    shapes = ListItemDefaults.segmentedShapes(0, 3),
                     colors = segmentedContainerColors(),
                     leadingContent = { Icon(Icons.Rounded.Badge, null) },
                     supportingContent = { Text(account.nick ?: stringResource(R.string.m3_not_set)) },
@@ -237,7 +254,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             item(key = "status") {
                 SegmentedListItem(
                     onClick = { editStatus = true },
-                    shapes = ListItemDefaults.segmentedShapes(1, 2),
+                    shapes = ListItemDefaults.segmentedShapes(1, 3),
                     colors = segmentedContainerColors(),
                     leadingContent = { AvailabilityDot(account.availability) },
                     supportingContent = {
@@ -249,6 +266,16 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
                     },
                     trailingContent = { Icon(Icons.Rounded.Edit, null) },
                 ) { Text(stringResource(R.string.m3_status)) }
+            }
+            item(key = "card") {
+                SegmentedListItem(
+                    onClick = { editCard = true },
+                    shapes = ListItemDefaults.segmentedShapes(2, 3),
+                    colors = segmentedContainerColors(),
+                    leadingContent = { Icon(Icons.Rounded.ContactPage, null) },
+                    supportingContent = { Text(stringResource(R.string.m3_contact_card_summary)) },
+                    trailingContent = { Icon(Icons.Rounded.Edit, null) },
+                ) { Text(stringResource(R.string.m3_contact_card)) }
             }
             item(key = "label") { SectionLabel(stringResource(R.string.m3_account)) }
             item(key = "enabled") {
@@ -296,6 +323,9 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
             editName = false
             controller.setDisplayName(uuid, it)
         }
+    }
+    if (editCard) {
+        ProfileCardSheet(uuid, controller, onDismiss = { editCard = false })
     }
     if (editStatus) {
         StatusDialog(account.availability, account.statusMessage.orEmpty(), onDismiss = { editStatus = false }) { availability, message ->
@@ -409,4 +439,107 @@ private fun StatusDialog(initialAvailability: String, initialMessage: String, on
         confirmButton = { TextButton(onClick = { onSave(availability, message) }) { Text(stringResource(R.string.m3_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.m3_cancel)) } },
     )
+}
+
+/** The fields of a [ProfileCard] in edit order, with their labels and keyboard types. */
+private enum class CardField(val label: Int, val keyboard: KeyboardType, val multiline: Boolean = false) {
+    FULL_NAME(R.string.m3_full_name, KeyboardType.Text),
+    NICKNAME(R.string.m3_nickname, KeyboardType.Text),
+    ORGANISATION(R.string.m3_organisation, KeyboardType.Text),
+    TITLE(R.string.m3_job_title, KeyboardType.Text),
+    EMAIL(R.string.m3_email, KeyboardType.Email),
+    PHONE(R.string.m3_phone, KeyboardType.Phone),
+    URL(R.string.m3_website, KeyboardType.Uri),
+    BIRTHDAY(R.string.m3_birthday, KeyboardType.Number),
+    NOTE(R.string.m3_about, KeyboardType.Text, multiline = true),
+}
+
+private fun ProfileCard.get(field: CardField): String? =
+    when (field) {
+        CardField.FULL_NAME -> fullName
+        CardField.NICKNAME -> nickname
+        CardField.ORGANISATION -> organisation
+        CardField.TITLE -> title
+        CardField.EMAIL -> email
+        CardField.PHONE -> phone
+        CardField.URL -> url
+        CardField.BIRTHDAY -> birthday
+        CardField.NOTE -> note
+    }
+
+private fun cardOf(values: Map<CardField, String>): ProfileCard =
+    ProfileCard().apply {
+        fun v(field: CardField) = values[field]?.trim()?.takeIf { it.isNotEmpty() }
+        fullName = v(CardField.FULL_NAME)
+        nickname = v(CardField.NICKNAME)
+        organisation = v(CardField.ORGANISATION)
+        title = v(CardField.TITLE)
+        email = v(CardField.EMAIL)
+        phone = v(CardField.PHONE)
+        url = v(CardField.URL)
+        birthday = v(CardField.BIRTHDAY)
+        note = v(CardField.NOTE)
+    }
+
+/** Edits our XEP-0054 / XEP-0292 contact card; saving publishes both. */
+@Composable
+private fun ProfileCardSheet(uuid: String, controller: XmppController, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val values = remember { mutableStateMapOf<CardField, String>() }
+    var loaded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(uuid) {
+        val card = controller.fetchProfile(uuid)
+        if (card != null) CardField.entries.forEach { field -> card.get(field)?.let { values[field] = it } }
+        loaded = true
+    }
+    AppBottomSheet(onDismiss = onDismiss, title = stringResource(R.string.m3_contact_card)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!loaded) {
+                Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                    LoadingIndicator(Modifier.size(64.dp))
+                }
+            } else {
+                CardField.entries.forEach { field ->
+                    OutlinedTextField(
+                        value = values[field].orEmpty(),
+                        onValueChange = { values[field] = it },
+                        label = { Text(stringResource(field.label)) },
+                        singleLine = !field.multiline,
+                        minLines = if (field.multiline) 3 else 1,
+                        keyboardOptions = KeyboardOptions(keyboardType = field.keyboard),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween, Alignment.End),
+                ) {
+                    OutlinedButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.m3_cancel)) }
+                    Button(
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                val ok = controller.publishProfile(uuid, cardOf(values))
+                                saving = false
+                                if (ok) onDismiss()
+                            }
+                        },
+                        enabled = !saving,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (saving) {
+                            CircularWavyProgressIndicator(Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        }
+                        Text(stringResource(R.string.m3_save))
+                    }
+                }
+            }
+        }
+    }
 }

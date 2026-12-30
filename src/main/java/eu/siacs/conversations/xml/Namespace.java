@@ -143,4 +143,6 @@ public final class Namespace {
     public static final String REFERENCE = "urn:xmpp:reference:0";
     public static final String SIMS = "urn:xmpp:sims:1";
     public static final String THUMBS = "urn:xmpp:thumbs:1";
+    public static final String VCARD4 = "urn:ietf:params:xml:ns:vcard-4.0";
+    public static final String VCARD4_NODE = "urn:xmpp:vcard4";
 }

@@ -1,5 +1,11 @@
 package eu.siacs.conversations.m3
 
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.Icons
+import eu.siacs.conversations.R
+import eu.siacs.conversations.m3.ui.screens.CardLine
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -265,6 +271,12 @@ class ScreenshotTest(private val dark: Boolean) {
                     isGroup = false,
                 ),
                 {}, {}, {}, {}, {}, {}, {},
+                card =
+                    listOf(
+                        CardLine(R.string.m3_full_name, "Augusta Ada King", Icons.Rounded.Person),
+                        CardLine(R.string.m3_organisation, "Analyst · Analytical Engine Society", Icons.Rounded.Work),
+                        CardLine(R.string.m3_email, "ada@example.org", Icons.Rounded.Email),
+                    ),
             )
         }
 
