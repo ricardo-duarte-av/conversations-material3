@@ -1,5 +1,6 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Check
@@ -1450,6 +1451,23 @@ private fun MessageActionsSheet(
     }
     AppBottomSheet(onDismiss = onDismiss) {
         Column {
+            val error = message.error
+            if (error != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.ErrorOutline, null)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.m3_send_error_title), style = MaterialTheme.typography.titleSmall)
+                            Text(error, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

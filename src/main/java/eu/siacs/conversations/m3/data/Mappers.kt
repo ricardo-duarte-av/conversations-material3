@@ -296,7 +296,7 @@ object Mappers {
             attachment = attachmentOf(service, message, kind),
             progress = progress,
             reactions = reactions,
-            error = if (message.status == Message.STATUS_SEND_FAILED) message.errorMessage else null,
+            error = if (message.status == Message.STATUS_SEND_FAILED) sendError(context, message.errorMessage) else null,
             correctable = outgoing && message.isEditable && !message.isRetracted,
             replyTo = replyPreview(context, message),
             retracted = message.isRetracted,
@@ -509,4 +509,34 @@ object Mappers {
     /** This account's group call in [conversation]'s room, if any. */
     fun groupCall(conversation: Conversation): eu.siacs.conversations.xmpp.jingle.MujiCall? =
         mujiManager(conversation)?.call?.takeIf { it.room == conversation.address.asBareJid() }
+
+    /**
+     * Explains a failed send. The service stores server errors as "condition\u001Ftext"
+     * (RFC 6120 condition, then the server's own text, if any); local failures have no text.
+     */
+    fun sendError(context: Context, raw: String?): String {
+        if (raw.isNullOrBlank()) return context.getString(R.string.m3_send_error_local)
+        val separator = raw.indexOf('\u001F')
+        val condition = if (separator >= 0) raw.substring(0, separator) else null
+        val text = if (separator >= 0) raw.substring(separator + 1) else raw
+        val explanation =
+            when (condition) {
+                "forbidden" -> R.string.m3_send_error_forbidden
+                "not-acceptable" -> R.string.m3_send_error_not_acceptable
+                "not-allowed" -> R.string.m3_send_error_not_allowed
+                "service-unavailable" -> R.string.m3_send_error_service_unavailable
+                "item-not-found", "recipient-unavailable" -> R.string.m3_send_error_not_found
+                "remote-server-not-found", "remote-server-timeout" -> R.string.m3_send_error_remote_server
+                "policy-violation" -> R.string.m3_send_error_policy
+                "resource-constraint" -> R.string.m3_send_error_resource
+                "registration-required" -> R.string.m3_send_error_registration
+                else -> null
+            }
+        val reason = text.replace('-', ' ').takeIf { it != condition?.replace('-', ' ') }
+        return buildString {
+            append(explanation?.let { context.getString(it) } ?: context.getString(R.string.m3_send_error_generic))
+            if (!reason.isNullOrBlank()) append("\n\n").append(context.getString(R.string.m3_send_error_server_said, reason))
+            if (condition != null) append("\n").append(context.getString(R.string.m3_send_error_condition, condition))
+        }
+    }
 }

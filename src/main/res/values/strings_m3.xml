@@ -241,4 +241,18 @@
     <string name="m3_gc_failed">Connection failed</string>
     <string name="m3_gc_join">Join group call</string>
     <string name="m3_gc_return">Return to call</string>
+    <string name="m3_send_error_title">Not sent</string>
+    <string name="m3_send_error_local">The message could not be prepared or uploaded on this device (for example a missing encryption key or a failed file upload). Tap the message to try again.</string>
+    <string name="m3_send_error_generic">The server refused this message.</string>
+    <string name="m3_send_error_forbidden">You are not allowed to post here. In a group this usually means it is moderated and you have no voice, or only members may write.</string>
+    <string name="m3_send_error_not_acceptable">The group does not consider you a participant, for example because joining has not finished or you were removed. Rejoin the group and try again.</string>
+    <string name="m3_send_error_not_allowed">This kind of message is not allowed here.</string>
+    <string name="m3_send_error_service_unavailable">The recipient or group did not accept the message. It may not exist or may refuse messages from you.</string>
+    <string name="m3_send_error_not_found">The recipient or group could not be found.</string>
+    <string name="m3_send_error_remote_server">The recipient's server could not be reached.</string>
+    <string name="m3_send_error_policy">The message was rejected by a server policy, such as spam or content rules.</string>
+    <string name="m3_send_error_resource">The server is out of resources or rate-limiting you. Wait a little and try again.</string>
+    <string name="m3_send_error_registration">The group requires you to register a nickname before posting.</string>
+    <string name="m3_send_error_server_said">Server said: %s</string>
+    <string name="m3_send_error_condition">Error: %s</string>
 </resources>
