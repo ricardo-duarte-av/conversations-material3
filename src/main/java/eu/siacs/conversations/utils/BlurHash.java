@@ -85,21 +85,21 @@ public final class BlurHash {
             return null;
         }
         try {
-            final int sizeFlag = decode(hash, 0, 1);
+            final int sizeFlag = decode83(hash, 0, 1);
             final int componentsY = sizeFlag / 9 + 1;
             final int componentsX = sizeFlag % 9 + 1;
             if (hash.length() != 4 + 2 * componentsX * componentsY) {
                 return null;
             }
-            final float maximum = (decode(hash, 1, 2) + 1) / 166f;
+            final float maximum = (decode83(hash, 1, 2) + 1) / 166f;
             final float[][] colours = new float[componentsX * componentsY][];
-            final int dc = decode(hash, 2, 6);
+            final int dc = decode83(hash, 2, 6);
             colours[0] =
                     new float[] {
                         toLinear((dc >> 16) & 0xff), toLinear((dc >> 8) & 0xff), toLinear(dc & 0xff)
                     };
             for (int k = 1; k < colours.length; k++) {
-                final int value = decode(hash, 4 + k * 2, 6 + k * 2);
+                final int value = decode83(hash, 4 + k * 2, 6 + k * 2);
                 colours[k] =
                         new float[] {
                             unquantiseAc(value / (19 * 19), maximum),
@@ -177,7 +177,7 @@ public final class BlurHash {
         }
     }
 
-    private static int decode(final String hash, final int start, final int end) {
+    private static int decode83(final String hash, final int start, final int end) {
         int value = 0;
         for (int i = start; i < end; i++) {
             final int digit = DIGITS.indexOf(hash.charAt(i));

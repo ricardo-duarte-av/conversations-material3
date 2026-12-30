@@ -36,7 +36,7 @@ public class File extends Extension {
         return this;
     }
 
-    public String getName() {
+    public String getFileName() {
         return content(Name.class);
     }
 

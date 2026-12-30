@@ -945,7 +945,7 @@ public class MessageParser extends AbstractParser
             final var file = sharing.getFile();
             final var metadata = new FileMetadata();
             metadata.mediaType = file.getMediaType();
-            metadata.name = file.getName();
+            metadata.name = file.getFileName();
             metadata.desc = file.getDesc();
             metadata.size = file.getSize();
             metadata.width = file.getWidth();
