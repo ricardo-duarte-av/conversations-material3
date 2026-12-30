@@ -164,14 +164,14 @@ private fun EmojiGrid(catalog: EmojiCatalog.Catalog, recents: List<String>, quer
                 }
             }
         }
-    val entries =
+    val entries: List<GridEntry> =
         remember(catalog, query) {
             if (query.isNotEmpty()) {
                 catalog.emoji
                     .filter { e -> e.name.contains(query) || e.terms.any { it.contains(query) } }
-                    .map { GridEntry.Item(it.emoji, 0) }
+                    .map<UnicodeEmoji, GridEntry> { GridEntry.Item(it.emoji, 0) }
             } else {
-                buildList {
+                buildList<GridEntry> {
                     add(GridEntry.Header(recentTitle, 0))
                     recents.forEach { add(GridEntry.Item(it, 0)) }
                     var section = 0
