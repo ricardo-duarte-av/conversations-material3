@@ -118,6 +118,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SmallFloatingActionButton
@@ -222,6 +223,8 @@ data class ChatCallbacks(
     val onPickFile: () -> Unit = {},
     val onTakePhoto: () -> Unit = {},
     val onRecordVoice: () -> Unit = {},
+    val onOpenSender: (String) -> Unit = {},
+    val onJoinAction: (eu.siacs.conversations.m3.model.JoinAction, String?) -> Unit = { _, _ -> },
 )
 
 /** One row of the timeline. */
@@ -348,6 +351,14 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                     }
                 },
                 onRequestVoice = { controller.requestVoice(uuid) },
+                onJoinAction = { action, password ->
+                    controller.joinAction(uuid, action, password)
+                    if (action == eu.siacs.conversations.m3.model.JoinAction.LEAVE) onBack()
+                },
+                onOpenSender = { address ->
+                    val account = controller.conversation(uuid)?.account?.uuid
+                    if (account != null) navigate(Route.Profile(account, address))
+                },
                 onOpenKeys = {
                     val account = controller.conversation(uuid)?.account?.uuid
                     if (account != null && header != null) navigate(Route.Keys(account, header.address))
@@ -517,6 +528,11 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
             )
         },
         bottomBar = {
+            val join = header?.join
+            if (join != null) {
+                JoinBar(join, callbacks.onJoinAction)
+                return@Scaffold
+            }
             if (header?.voiceless == true) {
                 VoicelessBar(onRequest = callbacks.onRequestVoice)
                 return@Scaffold
@@ -862,9 +878,22 @@ private fun MessageRow(
         verticalAlignment = Alignment.Bottom,
     ) {
         if (showAvatar) {
-            Box(Modifier.width(40.dp)) {
-                if (row.last) {
-                    Avatar(message.senderAvatar, message.sender ?: "?", message.senderColor, size = 32.dp)
+            // the avatar starts the run, next to the sender's name
+            Box(Modifier.width(40.dp).align(Alignment.Top).padding(top = if (message.sender != null) 18.dp else 0.dp)) {
+                if (row.first) {
+                    val address = message.senderAddress
+                    Avatar(
+                        message.senderAvatar,
+                        message.sender ?: "?",
+                        message.senderColor,
+                        size = 32.dp,
+                        modifier =
+                            if (address != null) {
+                                Modifier.clip(CircleShape).clickable(onClickLabel = message.sender) { callbacks.onOpenSender(address) }
+                            } else {
+                                Modifier
+                            },
+                    )
                 }
             }
         }
@@ -1729,6 +1758,76 @@ private fun MentionSuggestions(suggestions: List<MentionCandidate>, onPick: (Men
                 leadingContent = { Avatar(candidate.avatar, candidate.nick, candidate.color, size = 32.dp) },
             ) { Text(candidate.nick) }
         }
+    }
+}
+
+/** Replaces the composer while a group is not joined: progress, or the reason and a way out. */
+@Composable
+private fun JoinBar(join: eu.siacs.conversations.m3.model.GroupJoin, onAction: (eu.siacs.conversations.m3.model.JoinAction, String?) -> Unit) {
+    var askPassword by remember { mutableStateOf(false) }
+    Surface(color = if (join.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (join.failed) {
+                Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            } else {
+                androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(join.message),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (join.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                )
+                if (!join.failed) {
+                    Text(
+                        stringResource(R.string.m3_joining_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            join.action?.let { action ->
+                val label =
+                    when (action) {
+                        eu.siacs.conversations.m3.model.JoinAction.RETRY -> R.string.try_again
+                        eu.siacs.conversations.m3.model.JoinAction.LEAVE -> R.string.leave
+                        eu.siacs.conversations.m3.model.JoinAction.PASSWORD -> R.string.enter_password
+                        eu.siacs.conversations.m3.model.JoinAction.ACCEPT -> R.string.join
+                    }
+                FilledTonalButton(
+                    onClick = { if (action == eu.siacs.conversations.m3.model.JoinAction.PASSWORD) askPassword = true else onAction(action, null) },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(label)) }
+            }
+        }
+    }
+    if (askPassword) {
+        var password by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { askPassword = false },
+            title = { Text(stringResource(R.string.enter_password)) },
+            text = {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askPassword = false
+                    onAction(eu.siacs.conversations.m3.model.JoinAction.PASSWORD, password)
+                }) { Text(stringResource(R.string.join)) }
+            },
+            dismissButton = { TextButton(onClick = { askPassword = false }) { Text(stringResource(R.string.m3_cancel)) } },
+        )
     }
 }
 

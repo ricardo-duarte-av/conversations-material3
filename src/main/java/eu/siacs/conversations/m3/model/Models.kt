@@ -89,6 +89,8 @@ data class MessageItem(
     /** XEP-0372: character ranges of [body] that mention someone. */
     val mentions: List<IntRange> = emptyList(),
     val mentionsMe: Boolean = false,
+    /** Real address of a group message sender, when the room reveals it. */
+    val senderAddress: String? = null,
 )
 
 /** The quoted strip shown on a reply: who wrote the original and what it said. */
@@ -123,7 +125,14 @@ data class ChatHeader(
     val voiceless: Boolean = false,
     /** OX: the contact switched to a key we have not accepted yet. */
     val oxKeyChanged: Boolean = false,
+    /** A group that is not joined (yet): why, and what the user can do. Null once joined. */
+    val join: GroupJoin? = null,
 )
+
+enum class JoinAction { RETRY, LEAVE, PASSWORD, ACCEPT }
+
+/** Join progress of a group: [failed] false while still trying; [message] is a string resource. */
+data class GroupJoin(val failed: Boolean, val message: Int, val action: JoinAction?)
 
 enum class Encryption { NONE, OMEMO, PGP, OX }
 

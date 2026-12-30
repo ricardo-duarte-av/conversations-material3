@@ -161,6 +161,8 @@ fun ChatListRoute(controller: XmppController, navigate: (Route) -> Unit) {
         onReconnect = { uuid -> controller.setAccountEnabled(uuid, true) },
         searchMessages = { query -> controller.searchMessages(query) },
         onOpenMessage = { hit -> navigate(Route.Chat(hit.conversationUuid, hit.messageUuid)) },
+        onAddContact = { account, address -> controller.addContact(account, address)?.let { navigate(Route.Chat(it)) } },
+        onJoinGroup = { account, address -> controller.joinChannel(account, address)?.let { navigate(Route.Chat(it)) } },
     )
 }
 
@@ -177,8 +179,11 @@ fun ChatListScreen(
     onReconnect: (String) -> Unit,
     searchMessages: suspend (String) -> List<eu.siacs.conversations.m3.model.SearchHit> = { emptyList() },
     onOpenMessage: (eu.siacs.conversations.m3.model.SearchHit) -> Unit = {},
+    onAddContact: (account: String, address: String) -> Unit = { _, _ -> },
+    onJoinGroup: (account: String, address: String) -> Unit = { _, _ -> },
 ) {
     var filter by rememberSaveable { mutableStateOf(ChatFilter.ALL) }
+    var addDialog by rememberSaveable { mutableStateOf<AddDialog?>(null) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
     var sheetFor by remember { mutableStateOf<ChatSummary?>(null) }
     val listState = rememberLazyListState()
@@ -354,7 +359,7 @@ fun ChatListScreen(
                 FloatingActionButtonMenuItem(
                     onClick = {
                         fabExpanded = false
-                        onNewChat()
+                        addDialog = AddDialog.CONTACT
                     },
                     text = { Text(stringResource(R.string.m3_add_contact)) },
                     icon = { Icon(Icons.Rounded.PersonAdd, null) },
@@ -362,7 +367,7 @@ fun ChatListScreen(
                 FloatingActionButtonMenuItem(
                     onClick = {
                         fabExpanded = false
-                        onNewChat()
+                        addDialog = AddDialog.GROUP
                     },
                     text = { Text(stringResource(R.string.m3_join_group)) },
                     icon = { Icon(Icons.Rounded.GroupAdd, null) },
@@ -428,6 +433,18 @@ fun ChatListScreen(
             onTogglePin = { onTogglePin(sheetChat.uuid) },
             onArchive = { onArchive(sheetChat.uuid) },
             onMute = { seconds -> onMute(sheetChat.uuid, seconds) },
+        )
+    }
+    val adding = addDialog
+    if (adding != null) {
+        AddressDialog(
+            group = adding == AddDialog.GROUP,
+            accounts = state.accounts.filter { it.enabled },
+            onDismiss = { addDialog = null },
+            onConfirm = { account, address ->
+                addDialog = null
+                if (adding == AddDialog.GROUP) onJoinGroup(account, address) else onAddContact(account, address)
+            },
         )
     }
 }

@@ -125,7 +125,7 @@ import eu.siacs.conversations.m3.ui.sharedItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class AddDialog { CONTACT, GROUP }
+internal enum class AddDialog { CONTACT, GROUP }
 
 @Composable
 fun NewChatRoute(controller: XmppController, onBack: () -> Unit, openChat: (String) -> Unit) {
@@ -276,7 +276,7 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun AddressDialog(
+internal fun AddressDialog(
     group: Boolean,
     accounts: List<AccountItem>,
     onDismiss: () -> Unit,

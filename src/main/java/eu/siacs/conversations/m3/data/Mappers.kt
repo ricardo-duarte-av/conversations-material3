@@ -14,6 +14,8 @@ import eu.siacs.conversations.m3.model.AccountItem
 import eu.siacs.conversations.m3.model.Attachment
 import eu.siacs.conversations.m3.model.AvatarKey
 import eu.siacs.conversations.m3.model.ChatHeader
+import eu.siacs.conversations.m3.model.GroupJoin
+import eu.siacs.conversations.m3.model.JoinAction
 import eu.siacs.conversations.m3.model.ReplyPreview
 import eu.siacs.conversations.m3.model.ChatSummary
 import eu.siacs.conversations.m3.model.ContactItem
@@ -90,11 +92,14 @@ object Mappers {
         }
         val timestamp = latest?.timeSent ?: conversation.created
         val isGroup = conversation.mode == Conversational.MODE_MULTI
+        // an empty conversation's latest message is a placeholder: no clock for it
+        val placeholder = latest == null || (latest.body.isNullOrEmpty() && !latest.isFileOrImage && latest.type == Message.TYPE_TEXT)
+        val join = if (isGroup && draft.isNullOrBlank()) groupJoin(conversation) else null
         return ChatSummary(
             uuid = conversation.uuid,
             title = conversation.name.toString(),
-            preview = previewText,
-            previewIsStatus = previewIsStatus,
+            preview = join?.let { context.getString(it.message) } ?: previewText,
+            previewIsStatus = join != null || previewIsStatus,
             outgoing = latest != null && latest.status != Message.STATUS_RECEIVED,
             timestamp = timestamp,
             timeLabel = UIHelper.readableTimeDifference(context, timestamp),
@@ -104,7 +109,7 @@ object Mappers {
             pinned = conversation.isPinnedOnTop,
             typing = isTyping(conversation),
             hasDraft = !draft.isNullOrBlank(),
-            delivery = deliveryOf(latest),
+            delivery = if (join != null || placeholder) Delivery.NONE else deliveryOf(latest),
             avatar = AvatarKey.OfConversation(conversation.uuid),
             avatarColor = conversation.avatarBackgroundColor,
             accountLabel = if (showAccount) conversation.account.jid.asBareJid().toString() else null,
@@ -159,7 +164,35 @@ object Mappers {
                 isGroup && conversation.mucOptions.online() &&
                     conversation.mucOptions.self.role == im.conversations.android.xmpp.model.muc.Role.VISITOR,
             oxKeyChanged = !isGroup && encryption == Encryption.OX && oxKeyChanged(conversation),
+            join = if (isGroup) groupJoin(conversation) else null,
         )
+    }
+
+    /** Mirrors the legacy join snackbar: null when joined or when the account itself is offline. */
+    fun groupJoin(conversation: Conversation): GroupJoin? {
+        val muc = conversation.mucOptions
+        if (muc.online() || conversation.account.status != eu.siacs.conversations.entities.Account.State.ONLINE) return null
+        val hasHistory = conversation.receivedMessagesCount() > 0
+        val retryOrLeave = if (hasHistory) JoinAction.RETRY else JoinAction.LEAVE
+        return when (muc.error) {
+            eu.siacs.conversations.entities.MucOptions.Error.NONE, eu.siacs.conversations.entities.MucOptions.Error.NO_RESPONSE, null ->
+                GroupJoin(false, R.string.joining_conference, null)
+            eu.siacs.conversations.entities.MucOptions.Error.NICK_IN_USE -> GroupJoin(true, R.string.nick_in_use, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.INVALID_NICK -> GroupJoin(true, R.string.invalid_muc_nick, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.SERVER_NOT_FOUND -> GroupJoin(true, R.string.remote_server_not_found, retryOrLeave)
+            eu.siacs.conversations.entities.MucOptions.Error.REMOTE_SERVER_TIMEOUT -> GroupJoin(true, R.string.remote_server_timeout, retryOrLeave)
+            eu.siacs.conversations.entities.MucOptions.Error.PASSWORD_REQUIRED -> GroupJoin(true, R.string.conference_requires_password, JoinAction.PASSWORD)
+            eu.siacs.conversations.entities.MucOptions.Error.BANNED -> GroupJoin(true, R.string.conference_banned, JoinAction.LEAVE)
+            eu.siacs.conversations.entities.MucOptions.Error.MEMBERS_ONLY -> GroupJoin(true, R.string.conference_members_only, JoinAction.LEAVE)
+            eu.siacs.conversations.entities.MucOptions.Error.RESOURCE_CONSTRAINT -> GroupJoin(true, R.string.conference_resource_constraint, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.KICKED -> GroupJoin(true, R.string.conference_kicked, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.TECHNICAL_PROBLEMS -> GroupJoin(true, R.string.conference_technical_problems, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.UNKNOWN -> GroupJoin(true, R.string.conference_unknown_error, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.SHUTDOWN -> GroupJoin(true, R.string.conference_shutdown, JoinAction.RETRY)
+            eu.siacs.conversations.entities.MucOptions.Error.DESTROYED -> GroupJoin(true, R.string.conference_destroyed, JoinAction.LEAVE)
+            eu.siacs.conversations.entities.MucOptions.Error.NON_ANONYMOUS ->
+                GroupJoin(true, R.string.group_chat_will_make_your_jabber_id_public, JoinAction.ACCEPT)
+        }
     }
 
     private fun oxKeyChanged(conversation: Conversation): Boolean =
@@ -328,6 +361,7 @@ object Mappers {
                 },
             timestamp = message.timeSent,
             timeLabel = DateFormat.getTimeFormat(context).format(Date(message.timeSent)),
+            senderAddress = if (isGroup && !outgoing) message.trueCounterpart?.asBareJid()?.toString() else null,
             delivery = deliveryOf(message),
             encrypted = message.encryption != Message.ENCRYPTION_NONE,
             verified = verified(message),

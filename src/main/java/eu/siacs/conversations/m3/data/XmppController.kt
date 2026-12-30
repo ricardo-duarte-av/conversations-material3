@@ -470,6 +470,23 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         conversation(uuid)?.let { Mappers.groupCall(it) }
 
     /** XEP-0045 §8.6: asks the moderators of a moderated group for voice. */
+    /** Answers the join bar of a group that is not joined: retry, leave, password or accept. */
+    fun joinAction(uuid: String, action: eu.siacs.conversations.m3.model.JoinAction, password: String? = null) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        when (action) {
+            eu.siacs.conversations.m3.model.JoinAction.RETRY -> service.joinMuc(conversation)
+            eu.siacs.conversations.m3.model.JoinAction.LEAVE -> service.archiveConversation(conversation)
+            eu.siacs.conversations.m3.model.JoinAction.PASSWORD -> service.providePasswordForMuc(conversation, password.orEmpty())
+            eu.siacs.conversations.m3.model.JoinAction.ACCEPT -> {
+                conversation.setAcceptNonAnonymous(true)
+                service.updateConversation(conversation)
+                service.joinMuc(conversation)
+            }
+        }
+        bridge.invalidate()
+    }
+
     fun requestVoice(uuid: String) {
         val service = service ?: return
         val conversation = conversation(uuid) ?: return

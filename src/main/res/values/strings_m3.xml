@@ -344,4 +344,5 @@
     <string name="m3_blocklist">Block list</string>
     <string name="m3_blocklist_empty">You are not blocking anyone.</string>
     <string name="m3_blocklist_address">XMPP address or domain</string>
+    <string name="m3_joining_hint">The first visit to another server can take a minute.</string>
 </resources>
