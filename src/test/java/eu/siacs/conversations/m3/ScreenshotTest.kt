@@ -344,4 +344,69 @@ class ScreenshotTest(private val dark: Boolean) {
                 onBack = {},
             )
         }
+
+    @Test
+    fun groupSettings() =
+        snap("17_group_settings") {
+            eu.siacs.conversations.m3.ui.screens.GroupSettingsScreen(
+                settings =
+                    eu.siacs.conversations.m3.model.GroupSettings(
+                        name = "Balcony club",
+                        subject = "Moonlit plans and rooftop gardening",
+                        canEditName = true,
+                        canEditSubject = true,
+                        privateGroup = true,
+                        owner = true,
+                        options =
+                            listOf(
+                                eu.siacs.conversations.m3.model.GroupOption("Allow participants to edit the topic", true),
+                                eu.siacs.conversations.m3.model.GroupOption("Allow participants to invite others", false),
+                            ),
+                        notify = eu.siacs.conversations.m3.model.NotifyLevel.MENTIONS,
+                    ),
+                callbacks = eu.siacs.conversations.m3.ui.screens.GroupSettingsCallbacks(),
+            )
+        }
+
+    @Test
+    fun accountServer() =
+        snap("18_account_server") {
+            fun f(label: Int, on: Boolean, value: String? = null) = eu.siacs.conversations.m3.model.ServerFeature(label, value, on)
+            eu.siacs.conversations.m3.ui.screens.AccountServerScreen(
+                info =
+                    eu.siacs.conversations.m3.model.ServerInfo(
+                        connected = true,
+                        sessionEstablished = "2 hours ago",
+                        loginMechanism = "HT-SHA-256-ENDP",
+                        stanzas = "1204 / 377",
+                        features =
+                            listOf(
+                                f(R.string.server_info_carbon_messages, true),
+                                f(R.string.server_info_mam, true),
+                                f(R.string.server_info_stream_management, true),
+                                f(R.string.server_info_bind2, false),
+                                f(R.string.server_info_http_upload, true, "100 MB"),
+                            ),
+                        canWipeDevices = true,
+                    ),
+                callbacks = eu.siacs.conversations.m3.ui.screens.AccountServerCallbacks(),
+            )
+        }
+
+    @Test
+    fun blocklist() =
+        snap("19_blocklist") {
+            eu.siacs.conversations.m3.ui.screens.BlocklistScreen(
+                blocked = listOf("spam.example", "tybalt@example.org"),
+                onBack = {},
+                onBlock = {},
+                onUnblock = {},
+            )
+        }
+
+    @Test
+    fun restore() =
+        snap("20_restore") {
+            eu.siacs.conversations.m3.ui.screens.RestoreScreen(files = emptyList(), restoring = false, onBack = {}, onPick = {}, onOpenFile = {})
+        }
 }
