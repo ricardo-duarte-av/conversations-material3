@@ -134,6 +134,6 @@ jobs:
           cp "$APK" conversations-m3-nightly.apk
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly conversations-m3-nightly.apk \
-            --prerelease --target "$GITHUB_SHA" \
+            --latest --target "$GITHUB_SHA" \
             --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" \
             --notes "Automated nightly build of Conversations M3 from ${GITHUB_SHA}."
