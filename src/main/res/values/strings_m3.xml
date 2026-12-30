@@ -318,4 +318,9 @@
     <string name="m3_media_audio">Audio</string>
     <string name="m3_media_files">Files</string>
     <string name="m3_media_empty">Nothing shared here yet</string>
+    <string name="m3_recording">Recording</string>
+    <string name="m3_recording_paused">Paused</string>
+    <string name="m3_recording_pause">Pause</string>
+    <string name="m3_recording_resume">Resume</string>
+    <string name="m3_recording_discard">Discard</string>
 </resources>

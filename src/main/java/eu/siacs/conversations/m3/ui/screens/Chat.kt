@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import eu.siacs.conversations.m3.model.MentionCandidate
 import eu.siacs.conversations.m3.model.ReplyPreview
 import android.content.ClipData
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -177,6 +176,7 @@ import eu.siacs.conversations.m3.model.Encryption
 import eu.siacs.conversations.m3.model.MessageItem
 import eu.siacs.conversations.m3.model.MessageKind
 import eu.siacs.conversations.m3.nav.Route
+import eu.siacs.conversations.m3.ui.components.VoiceRecorderSheet
 import eu.siacs.conversations.m3.theme.AvatarTheme
 import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
@@ -188,7 +188,6 @@ import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.containerTransform
 import eu.siacs.conversations.m3.ui.sharedItem
-import eu.siacs.conversations.ui.RecordingActivity
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -320,11 +319,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
             pendingPhoto = null
             if (ok && file != null) controller.attach(uuid, listOf(Uri.fromFile(file)), asImage = true)
         }
-    val recorder =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val data = result.data?.data
-            if (data != null) controller.attach(uuid, listOf(data), asImage = false)
-        }
+    var recordingVoice by remember { mutableStateOf(false) }
     val activity = context as? MainActivity
 
     val header = state.header
@@ -398,11 +393,17 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                     activity?.withPermissions(arrayOf(android.Manifest.permission.CAMERA)) { launch() } ?: launch()
                 },
                 onRecordVoice = {
-                    val launch = { recorder.launch(Intent(context, RecordingActivity::class.java)) }
+                    val launch = { recordingVoice = true }
                     activity?.withPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { launch() } ?: launch()
                 },
             ),
     )
+    if (recordingVoice) {
+        VoiceRecorderSheet(
+            onRecorded = { file -> controller.attach(uuid, listOf(Uri.fromFile(file)), asImage = false) },
+            onDismiss = { recordingVoice = false },
+        )
+    }
     }
 }
 
