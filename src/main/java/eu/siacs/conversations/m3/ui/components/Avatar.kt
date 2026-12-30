@@ -106,9 +106,13 @@ fun Avatar(
 ) {
     val loader = LocalAvatarLoader.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
+    // re-resolve when the service reports changes, so a new picture replaces the old one in place
+    val revision by eu.siacs.conversations.m3.data.rememberRevision()
     val image by
-        produceState(initialValue = key?.let { loader.cached(it, sizePx) }, key, sizePx) {
-            if (key != null && value == null) value = loader.load(key, sizePx)
+        produceState(initialValue = key?.let { loader.cached(it, sizePx) }, key, sizePx, revision) {
+            if (key == null) return@produceState
+            val fresh = loader.cached(key, sizePx) ?: loader.load(key, sizePx)
+            if (fresh != null) value = fresh
         }
     val resolvedShape = shape ?: if (isGroup) MaterialShapes.Cookie9Sided.toShape() else CircleShape
     Box(

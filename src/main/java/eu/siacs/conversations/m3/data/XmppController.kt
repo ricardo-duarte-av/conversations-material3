@@ -661,6 +661,7 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
             object : eu.siacs.conversations.ui.interfaces.OnAvatarPublication {
                 override fun onAvatarPublicationSucceeded() {
                     activity.runOnUiThread {
+                        service.avatarService.clear(account)
                         toast(R.string.m3_avatar_updated)
                         bridge.invalidate()
                     }
