@@ -1412,6 +1412,9 @@ public class NotificationService {
             // when do not want 'customized' notifications for silent notifications in their
             // respective channels
             notificationBuilder.setShortcutInfo(info);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                notificationBuilder.setBubbleMetadata(createBubbleMetadata(conversation, info));
+            }
             if (Build.VERSION.SDK_INT >= 30) {
                 mXmppConnectionService
                         .getSystemService(ShortcutManager.class)
@@ -1665,6 +1668,8 @@ public class NotificationService {
         }
     }
 
+    private static final int BUBBLE_HEIGHT_DP = 640;
+
     private int generateRequestCode(String uuid, int actionId) {
         return (actionId * NOTIFICATION_ID_MULTIPLIER)
                 + (uuid.hashCode() % NOTIFICATION_ID_MULTIPLIER);
@@ -1676,6 +1681,40 @@ public class NotificationService {
 
     private PendingIntent createDownloadIntent(final Message message) {
         return createContentIntent(message.getConversationUuid(), message.getUuid());
+    }
+
+    /**
+     * Conversations API bubble: the chat in a floating window (Material 3 {@code BubbleActivity}).
+     * Android only shows it for conversations the user allows to bubble.
+     */
+    private NotificationCompat.BubbleMetadata createBubbleMetadata(
+            final Conversation conversation, final ShortcutInfoCompat info) {
+        final Intent intent =
+                new Intent(mXmppConnectionService, eu.siacs.conversations.m3.BubbleActivity.class);
+        intent.setAction(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("bubble:" + conversation.getUuid()));
+        intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation.getUuid());
+        // bubbles need a mutable PendingIntent
+        final PendingIntent pendingIntent =
+                PendingIntent.getActivity(
+                        mXmppConnectionService,
+                        generateRequestCode(conversation, 30),
+                        intent,
+                        s()
+                                ? PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                                : PendingIntent.FLAG_UPDATE_CURRENT);
+        final IconCompat icon =
+                conversation.getMode() == Conversation.MODE_MULTI
+                        ? mXmppConnectionService
+                                .getAvatarService()
+                                .getAdaptive(conversation.getMucOptions())
+                        : mXmppConnectionService
+                                .getAvatarService()
+                                .getAdaptive(conversation.getContact());
+        return new NotificationCompat.BubbleMetadata.Builder(pendingIntent, icon)
+                .setDesiredHeight(BUBBLE_HEIGHT_DP)
+                .setSuppressNotification(false)
+                .build();
     }
 
     private PendingIntent createContentIntent(final Conversational conversation) {

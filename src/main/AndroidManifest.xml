@@ -231,6 +231,14 @@
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".m3.BubbleActivity"
+            android:allowEmbedded="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.ConversationsActivity"
             android:launchMode="singleTask"
             android:windowSoftInputMode="stateUnchanged" />

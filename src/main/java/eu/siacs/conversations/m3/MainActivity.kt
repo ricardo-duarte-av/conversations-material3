@@ -32,7 +32,7 @@ import eu.siacs.conversations.ui.ConversationsActivity
  * Single-activity host of the Material 3 Expressive UI. Extends the legacy [XmppActivity] so the
  * XMPP service binding, listener registration and helper dialogs keep working unchanged.
  */
-class MainActivity :
+open class MainActivity :
     eu.siacs.conversations.ui.XmppActivity(),
     XmppConnectionService.OnConversationUpdate,
     XmppConnectionService.OnAccountUpdate,
@@ -45,6 +45,10 @@ class MainActivity :
     val backStack = mutableStateListOf<Route>(Route.Loading)
     private val themePrefs = mutableStateOf(ThemePrefs(0, true))
     private var pendingIntent: Intent? = null
+
+    /** Set by [BubbleActivity]: the one conversation this window shows. */
+    protected open val bubbleConversation: String?
+        get() = null
     private var pendingPermissionAction: (() -> Unit)? = null
 
     private val permissionLauncher =
@@ -58,7 +62,7 @@ class MainActivity :
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         themePrefs.value = readThemePrefs()
-        if (savedInstanceState == null) pendingIntent = intent
+        if (savedInstanceState == null && bubbleConversation == null) pendingIntent = intent
         val avatarLoader = ServiceAvatarLoader(bridge)
         setContent {
             CompositionLocalProvider(
@@ -75,7 +79,7 @@ class MainActivity :
                 }
             }
         }
-        if (savedInstanceState == null) requestNotificationPermission()
+        if (savedInstanceState == null && bubbleConversation == null) requestNotificationPermission()
     }
 
     /** Android 13+ hides every notification (messages, calls, push wake-ups) until this is granted. */
@@ -120,6 +124,7 @@ class MainActivity :
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (bubbleConversation != null) return
         setIntent(intent)
         pendingIntent = intent
         if (xmppConnectionServiceBound) handlePendingIntent()
@@ -142,7 +147,7 @@ class MainActivity :
             }
             hasAccounts && (top == Route.Loading || backStack.firstOrNull() == Route.Loading) -> {
                 backStack.clear()
-                backStack.add(Route.Chats)
+                backStack.add(bubbleConversation?.let { Route.Chat(it) } ?: Route.Chats)
             }
         }
     }

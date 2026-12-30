@@ -39,6 +39,7 @@ import eu.siacs.conversations.m3.data.XmppController
 import eu.siacs.conversations.m3.ui.LocalNavAnimatedScope
 import eu.siacs.conversations.m3.ui.LocalSharedTransitionScope
 import eu.siacs.conversations.m3.ui.screens.AboutRoute
+import eu.siacs.conversations.m3.ui.screens.ShareRoute
 import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.KeysRoute
 import eu.siacs.conversations.m3.ui.screens.SearchRoute
