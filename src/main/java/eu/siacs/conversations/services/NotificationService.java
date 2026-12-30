@@ -1308,6 +1308,7 @@ public class NotificationService {
                                     createReplyIntent(conversation, lastMessageUuid, false))
                             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
                             .setShowsUserInterface(false)
+                            .setAllowGeneratedReplies(true)
                             .addRemoteInput(remoteInput)
                             .build();
             final NotificationCompat.Action wearReplyAction =
@@ -1315,10 +1316,17 @@ public class NotificationService {
                                     R.drawable.ic_reply_24dp,
                                     replyLabel,
                                     createReplyIntent(conversation, lastMessageUuid, true))
+                            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                            .setShowsUserInterface(false)
+                            // smart replies on the watch (and the phone's own suggestions)
+                            .setAllowGeneratedReplies(true)
                             .addRemoteInput(remoteInput)
                             .build();
+            // a watch shows only the extender's actions once it has any, so give it both
             notificationBuilder.extend(
-                    new NotificationCompat.WearableExtender().addAction(wearReplyAction));
+                    new NotificationCompat.WearableExtender()
+                            .addAction(wearReplyAction)
+                            .addAction(markReadAction));
             int addedActionsCount = 1;
             notificationBuilder.addAction(markReadAction);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
