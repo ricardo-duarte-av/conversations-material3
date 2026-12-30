@@ -116,6 +116,9 @@ data class ChatHeader(
     val accountJid: String,
     val address: String,
     val blocked: Boolean,
+    /** XEP-0272: other occupants currently in the room's group call. */
+    val groupCallCount: Int = 0,
+    val inGroupCall: Boolean = false,
 )
 
 enum class Encryption { NONE, OMEMO, PGP, OX }

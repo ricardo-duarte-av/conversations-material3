@@ -41,6 +41,7 @@ import eu.siacs.conversations.m3.ui.LocalSharedTransitionScope
 import eu.siacs.conversations.m3.ui.screens.AboutRoute
 import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.AccountsRoute
+import eu.siacs.conversations.m3.ui.screens.GroupCallRoute
 import eu.siacs.conversations.m3.ui.screens.ChatListRoute
 import eu.siacs.conversations.m3.ui.screens.ChatRoute
 import eu.siacs.conversations.m3.ui.screens.GroupInfoRoute
@@ -177,6 +178,7 @@ private fun Screen(
                 openChat = { uuid -> navigate(Route.Chat(uuid)) },
             )
         is Route.GroupInfo -> GroupInfoRoute(uuid = route.uuid, controller = controller, onBack = back)
+        is Route.GroupCall -> GroupCallRoute(uuid = route.uuid, controller = controller, onBack = back)
         is Route.Media -> MediaViewerRoute(uuid = route.uuid, messageUuid = route.messageUuid, controller = controller, onBack = back)
         Route.Accounts -> AccountsRoute(controller = controller, onBack = back, navigate = navigate)
         is Route.AccountDetail -> AccountDetailRoute(uuid = route.uuid, controller = controller, onBack = back)

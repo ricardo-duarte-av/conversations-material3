@@ -392,7 +392,7 @@ public class Omemo2Manager extends AbstractManager {
         }
         final Collection<Jid> targets =
                 message.isPrivateMessage()
-                        ? List.of(message.getTrueCounterpart().asBareJid())
+                        ? com.google.common.collect.ImmutableList.of(message.getTrueCounterpart().asBareJid())
                         : getAccount().getAxolotlService().getCryptoTargets(conversation);
         if (targets.isEmpty()) {
             return null;
@@ -475,7 +475,7 @@ public class Omemo2Manager extends AbstractManager {
 
     /** An empty OMEMO 2 message (32 zero bytes, no payload) to one device: completes key exchanges and heartbeats. */
     private void sendEmpty(final Jid address, final int device, final Omemo2Session session) {
-        final Encrypted encrypted = header(List.of(new Recipient(address, device, session)), new byte[32]);
+        final Encrypted encrypted = header(com.google.common.collect.ImmutableList.of(new Recipient(address, device, session)), new byte[32]);
         final var packet = new im.conversations.android.xmpp.model.stanza.Message();
         packet.setType(im.conversations.android.xmpp.model.stanza.Message.Type.CHAT);
         packet.setTo(address);

@@ -19,6 +19,9 @@ sealed interface Route {
 
     data class GroupInfo(val uuid: String) : Route
 
+    /** XEP-0272 group call of a group chat. */
+    data class GroupCall(val uuid: String) : Route
+
     /** Built-in full-screen viewer for an image, video or audio message. */
     data class Media(val uuid: String, val messageUuid: String) : Route
 

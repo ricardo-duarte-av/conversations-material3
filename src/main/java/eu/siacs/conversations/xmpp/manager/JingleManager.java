@@ -98,6 +98,9 @@ public class JingleManager extends AbstractManager {
             this.connection.sendErrorFor(packet, new Condition.BadRequest());
             return;
         }
+        if (getManager(MujiManager.class).process(packet)) {
+            return;
+        }
         final var id = AbstractJingleConnection.Id.of(getAccount(), packet, jingle);
         final var existingJingleConnection = connections.get(id);
         if (existingJingleConnection != null) {
@@ -480,7 +483,8 @@ public class JingleManager extends AbstractManager {
     public static boolean isBusy(final Collection<Account> accounts) {
         for (final var account : accounts) {
             final var manager = account.getXmppConnection().getManager(JingleManager.class);
-            if (manager.isBusy()) {
+            if (manager.isBusy()
+                    || account.getXmppConnection().getManager(MujiManager.class).getCall() != null) {
                 return true;
             }
         }

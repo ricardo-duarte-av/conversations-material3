@@ -145,7 +145,7 @@ object Mappers {
             avatar = AvatarKey.OfConversation(conversation.uuid),
             avatarColor = conversation.avatarBackgroundColor,
             encryption = encryption,
-            canCall = !isGroup,
+            canCall = !isGroup || conversation.mucOptions.online(),
             muted = conversation.isMuted,
             pinned = conversation.isPinnedOnTop,
             draft = conversation.draft?.message().orEmpty(),
@@ -153,6 +153,8 @@ object Mappers {
             accountJid = conversation.account.jid.asBareJid().toString(),
             address = conversation.address.asBareJid().toString(),
             blocked = conversation.isBlocked,
+            groupCallCount = if (isGroup) groupCallCount(conversation) else 0,
+            inGroupCall = isGroup && groupCall(conversation) != null,
         )
     }
 
@@ -496,4 +498,15 @@ object Mappers {
             "visitor" -> R.string.visitor
             else -> R.string.participant
         }
+
+    private fun mujiManager(conversation: Conversation): eu.siacs.conversations.xmpp.manager.MujiManager? =
+        conversation.account.xmppConnection
+            ?.getManager(eu.siacs.conversations.xmpp.manager.MujiManager::class.java)
+
+    private fun groupCallCount(conversation: Conversation): Int =
+        mujiManager(conversation)?.participants(conversation.address.asBareJid())?.size ?: 0
+
+    /** This account's group call in [conversation]'s room, if any. */
+    fun groupCall(conversation: Conversation): eu.siacs.conversations.xmpp.jingle.MujiCall? =
+        mujiManager(conversation)?.call?.takeIf { it.room == conversation.address.asBareJid() }
 }

@@ -1,5 +1,7 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.ui.graphics.asImageBitmap
@@ -339,7 +341,13 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                         }
                     }
                 },
-                onCall = { video -> controller.call(uuid, video) },
+                onCall = { video ->
+                    if (header?.isGroup == true) {
+                        controller.groupCall(uuid, video) { navigate(Route.GroupCall(uuid)) }
+                    } else {
+                        controller.call(uuid, video)
+                    }
+                },
                 onSetEncryption = { controller.setEncryption(uuid, it) },
                 onMute = { controller.mute(uuid, it) },
                 onSearch = { controller.openSearch(uuid) },
@@ -629,9 +637,23 @@ private fun ChatTopBar(uuid: String, header: ChatHeader?, callbacks: ChatCallbac
             }
         },
         actions = {
-            if (header?.canCall == true) {
+            if (header?.inGroupCall == true) {
+                FilledTonalIconButton(onClick = { callbacks.onCall(false) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Rounded.Call, stringResource(R.string.m3_gc_return))
+                }
+            } else if (header?.canCall == true) {
+                val inCall = header?.groupCallCount ?: 0
                 IconButton(onClick = { callbacks.onCall(false) }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Rounded.Call, stringResource(R.string.m3_voice_call))
+                    BadgedBox(
+                        badge = {
+                            if (inCall > 0) Badge { Text(inCall.toString()) }
+                        },
+                    ) {
+                        Icon(
+                            Icons.Rounded.Call,
+                            stringResource(if (inCall > 0) R.string.m3_gc_join else R.string.m3_voice_call),
+                        )
+                    }
                 }
                 IconButton(onClick = { callbacks.onCall(true) }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Videocam, stringResource(R.string.m3_video_call))

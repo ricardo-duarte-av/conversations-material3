@@ -229,4 +229,16 @@
     <string name="m3_push_reset">Reset</string>
     <string name="m3_encryption_ox">OpenPGP (OX)</string>
     <string name="m3_ox_decryption_failed">Could not decrypt this OpenPGP message</string>
+    <string name="m3_group_call_unavailable">Join the group first to start a call</string>
+    <string name="m3_gc_joining">Joining call…</string>
+    <string name="m3_gc_waiting">Waiting for others to join</string>
+    <string name="m3_gc_participants">%d in call</string>
+    <string name="m3_gc_hang_up">Leave call</string>
+    <string name="m3_gc_microphone">Microphone</string>
+    <string name="m3_gc_camera">Camera</string>
+    <string name="m3_gc_switch_camera">Switch camera</string>
+    <string name="m3_gc_speaker">Speaker</string>
+    <string name="m3_gc_failed">Connection failed</string>
+    <string name="m3_gc_join">Join group call</string>
+    <string name="m3_gc_return">Return to call</string>
 </resources>

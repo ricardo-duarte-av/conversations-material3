@@ -383,6 +383,53 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
 
     // ---- calls ---------------------------------------------------------------------------------
 
+    /** XEP-0272: joins (or starts) the group call of a group chat, then runs [onJoined]. */
+    fun groupCall(uuid: String, video: Boolean, onJoined: () -> Unit) {
+        val conversation = conversation(uuid) ?: return
+        if (conversation.mode != Conversational.MODE_MULTI) return
+        val service = service ?: return
+        val permissions =
+            if (video) {
+                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+            } else {
+                arrayOf(Manifest.permission.RECORD_AUDIO)
+            }
+        activity.withPermissions(permissions) {
+            if (groupCallOf(uuid) == null && JingleManager.isBusy(service.accounts)) {
+                toast(R.string.only_one_call_at_a_time)
+                return@withPermissions
+            }
+            val media =
+                if (video) {
+                    java.util.EnumSet.of(eu.siacs.conversations.xmpp.jingle.Media.AUDIO, eu.siacs.conversations.xmpp.jingle.Media.VIDEO)
+                } else {
+                    java.util.EnumSet.of(eu.siacs.conversations.xmpp.jingle.Media.AUDIO)
+                }
+            val call =
+                conversation.account.xmppConnection
+                    ?.getManager(eu.siacs.conversations.xmpp.manager.MujiManager::class.java)
+                    ?.join(conversation, media)
+            if (call == null) {
+                toast(R.string.m3_group_call_unavailable)
+            } else {
+                bridge.invalidate()
+                onJoined()
+            }
+        }
+    }
+
+    fun groupCallOf(uuid: String): eu.siacs.conversations.xmpp.jingle.MujiCall? =
+        conversation(uuid)?.let { Mappers.groupCall(it) }
+
+    fun leaveGroupCall(uuid: String) {
+        conversation(uuid)
+            ?.account
+            ?.xmppConnection
+            ?.getManager(eu.siacs.conversations.xmpp.manager.MujiManager::class.java)
+            ?.leave()
+        bridge.invalidate()
+    }
+
     fun call(uuid: String, video: Boolean) {
         val service = service ?: return
         val conversation = conversation(uuid) ?: return

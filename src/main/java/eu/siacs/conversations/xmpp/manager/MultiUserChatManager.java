@@ -371,6 +371,7 @@ public class MultiUserChatManager extends AbstractManager {
             Log.d(Config.LOGTAG, "received MUC presence but conversation was not joined " + from);
             return;
         }
+        getManager(MujiManager.class).handlePresence(presence);
         final boolean before = mucOptions.online();
         final int count = mucOptions.getUserCount();
         final var isGeneratedAvatar = Strings.isNullOrEmpty(mucOptions.getAvatar());
@@ -998,7 +999,11 @@ public class MultiUserChatManager extends AbstractManager {
     public void resendPresence(final Conversation conversation) {
         final MucOptions mucOptions = getOrCreateState(conversation);
         if (mucOptions.online()) {
-            available(mucOptions.getSelf().getFullJid(), mucOptions.nonanonymous());
+            available(
+                    mucOptions.getSelf().getFullJid(),
+                    mucOptions.nonanonymous(),
+                    getManager(MujiManager.class)
+                            .presenceExtensions(conversation.getAddress().asBareJid()));
         }
     }
 

@@ -81,6 +81,9 @@ public class Managers {
                         new ExternalServiceDiscoveryManager(context, connection))
                 .put(HttpUploadManager.class, new HttpUploadManager(context, connection))
                 .put(JingleManager.class, new JingleManager(context, connection))
+                .put(
+                        eu.siacs.conversations.xmpp.manager.MujiManager.class,
+                        new eu.siacs.conversations.xmpp.manager.MujiManager(context, connection))
                 .put(JingleMessageManager.class, new JingleMessageManager(context, connection))
                 .put(LegacyBookmarkManager.class, new LegacyBookmarkManager(context, connection))
                 .put(MessageArchiveManager.class, new MessageArchiveManager(context, connection))
