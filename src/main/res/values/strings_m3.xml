@@ -255,4 +255,9 @@
     <string name="m3_send_error_registration">The group requires you to register a nickname before posting.</string>
     <string name="m3_send_error_server_said">Server said: %s</string>
     <string name="m3_send_error_condition">Error: %s</string>
+    <string name="m3_voiceless_title">You can\'t post here yet</string>
+    <string name="m3_voiceless_summary">This group is moderated and you have no voice.</string>
+    <string name="m3_voiceless_requested">Request sent. You can post once a moderator grants you voice.</string>
+    <string name="m3_voiceless_request">Ask to speak</string>
+    <string name="m3_voice_requested">Asked the moderators for voice</string>
 </resources>

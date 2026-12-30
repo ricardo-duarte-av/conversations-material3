@@ -155,6 +155,9 @@ object Mappers {
             blocked = conversation.isBlocked,
             groupCallCount = if (isGroup) groupCallCount(conversation) else 0,
             inGroupCall = isGroup && groupCall(conversation) != null,
+            voiceless =
+                isGroup && conversation.mucOptions.online() &&
+                    conversation.mucOptions.self.role == im.conversations.android.xmpp.model.muc.Role.VISITOR,
         )
     }
 

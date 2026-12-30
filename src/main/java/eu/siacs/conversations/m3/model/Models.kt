@@ -119,6 +119,8 @@ data class ChatHeader(
     /** XEP-0272: other occupants currently in the room's group call. */
     val groupCallCount: Int = 0,
     val inGroupCall: Boolean = false,
+    /** In a moderated group without voice (XEP-0045 visitor): messages would be refused. */
+    val voiceless: Boolean = false,
 )
 
 enum class Encryption { NONE, OMEMO, PGP, OX }

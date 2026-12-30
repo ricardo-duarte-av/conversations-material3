@@ -1,5 +1,8 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -194,6 +197,7 @@ import kotlinx.coroutines.withContext
 
 /** Callbacks the chat screen can trigger. */
 data class ChatCallbacks(
+    val onRequestVoice: () -> Unit = {},
     val onBack: () -> Unit = {},
     val onSend: (String, XmppController.OutgoingExtras) -> Boolean = { _, _ -> false },
     val onRetract: (String) -> Unit = {},
@@ -342,6 +346,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                         }
                     }
                 },
+                onRequestVoice = { controller.requestVoice(uuid) },
                 onCall = { video ->
                     if (header?.isGroup == true) {
                         controller.groupCall(uuid, video) { navigate(Route.GroupCall(uuid)) }
@@ -452,6 +457,10 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
             )
         },
         bottomBar = {
+            if (header?.voiceless == true) {
+                VoicelessBar(onRequest = callbacks.onRequestVoice)
+                return@Scaffold
+            }
             Composer(
                 text = draft.orEmpty(),
                 encrypted = (header?.encryption ?: Encryption.NONE) != Encryption.NONE,
@@ -1661,6 +1670,37 @@ private fun MentionSuggestions(suggestions: List<MentionCandidate>, onPick: (Men
                 colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 leadingContent = { Avatar(candidate.avatar, candidate.nick, candidate.color, size = 32.dp) },
             ) { Text(candidate.nick) }
+        }
+    }
+}
+
+/** Replaces the composer in a moderated group where we have no voice. */
+@Composable
+private fun VoicelessBar(onRequest: () -> Unit) {
+    var requested by rememberSaveable { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Rounded.MicOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.m3_voiceless_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(if (requested) R.string.m3_voiceless_requested else R.string.m3_voiceless_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    requested = true
+                    onRequest()
+                },
+                enabled = !requested,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.m3_voiceless_request)) }
         }
     }
 }

@@ -421,6 +421,22 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
     fun groupCallOf(uuid: String): eu.siacs.conversations.xmpp.jingle.MujiCall? =
         conversation(uuid)?.let { Mappers.groupCall(it) }
 
+    /** XEP-0045 §8.6: asks the moderators of a moderated group for voice. */
+    fun requestVoice(uuid: String) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        val request = im.conversations.android.xmpp.model.stanza.Message(im.conversations.android.xmpp.model.stanza.Message.Type.NORMAL)
+        request.to = conversation.address.asBareJid()
+        request.addExtension(
+            im.conversations.android.xmpp.model.data.Data.of(
+                mapOf<String, Any>("muc#role" to "participant"),
+                "http://jabber.org/protocol/muc#request",
+            ),
+        )
+        service.sendMessagePacket(conversation.account, request)
+        toast(R.string.m3_voice_requested)
+    }
+
     fun leaveGroupCall(uuid: String) {
         conversation(uuid)
             ?.account
