@@ -141,6 +141,7 @@ private fun ZoomableImage(file: File, onTap: () -> Unit) {
     )
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun VideoPlayer(file: File, showControls: Boolean, onToggleControls: () -> Unit) {
     val context = LocalContext.current
