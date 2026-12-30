@@ -47,6 +47,9 @@ sealed interface Route {
     data class SettingsPage(val page: SettingsSection) : Route
 
     data object About : Route
+
+    /** Restore a Conversations backup file. */
+    data object Restore : Route
 }
 
 enum class SettingsSection { APPEARANCE, NOTIFICATIONS, PRIVACY, MEDIA, CONNECTION, CHATS, PUSH, AVAILABILITY, SECURITY, BACKUP }

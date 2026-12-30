@@ -42,6 +42,7 @@ import eu.siacs.conversations.m3.ui.screens.AboutRoute
 import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.KeysRoute
 import eu.siacs.conversations.m3.ui.screens.SearchRoute
+import eu.siacs.conversations.m3.ui.screens.RestoreRoute
 import eu.siacs.conversations.m3.ui.screens.MediaBrowserRoute
 import eu.siacs.conversations.m3.ui.screens.MediaFileRoute
 import eu.siacs.conversations.m3.ui.screens.AccountsRoute
@@ -159,6 +160,7 @@ private fun Screen(
             WelcomeScreen(
                 onLogin = { navigate(Route.Login(register = false)) },
                 onRegister = { navigate(Route.Login(register = true)) },
+                onRestore = { navigate(Route.Restore) },
             )
         is Route.Login ->
             LoginRoute(
@@ -219,7 +221,8 @@ private fun Screen(
                 openKeys = { address -> navigate(Route.Keys(route.uuid, address)) },
             )
         Route.Settings -> SettingsRoute(onBack = back, navigate = navigate)
-        is Route.SettingsPage -> SettingsPageRoute(section = route.page, onBack = back)
+        is Route.SettingsPage -> SettingsPageRoute(section = route.page, onBack = back, navigate = navigate)
+        Route.Restore -> RestoreRoute(onBack = back, onRestored = {})
         Route.About -> AboutRoute(onBack = back)
     }
 }

@@ -67,7 +67,6 @@ import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.services.CallIntegration
 import eu.siacs.conversations.services.NotificationService
 import eu.siacs.conversations.services.XmppConnectionService
-import eu.siacs.conversations.ui.ImportBackupActivity
 import eu.siacs.conversations.ui.activity.result.PickRingtone
 import eu.siacs.conversations.ui.fragment.settings.ConnectionSettingsFragment
 import eu.siacs.conversations.ui.util.SettingsUtils
@@ -626,7 +625,7 @@ internal fun LazyListScope.mediaExtras(context: Context, prefs: SharedPreference
 
 // ---- backup -----------------------------------------------------------------------------------
 
-internal fun LazyListScope.backup(context: Context, prefs: SharedPreferences) {
+internal fun LazyListScope.backup(context: Context, prefs: SharedPreferences, openRestore: () -> Unit) {
     item(key = "b-backup-label") { SectionLabel(stringResource(R.string.backup)) }
     item(key = "b-now") { BackupNowRow(index = 0, count = 2) }
     item(key = "b-recurring") {
@@ -651,7 +650,8 @@ internal fun LazyListScope.backup(context: Context, prefs: SharedPreferences) {
             Icons.Rounded.Restore,
             0,
             1,
-        ) { context.startActivity(Intent(context, ImportBackupActivity::class.java)) }
+            onClick = openRestore,
+        )
     }
 }
 

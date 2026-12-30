@@ -309,7 +309,7 @@ internal fun ChoiceRow(
 }
 
 @Composable
-fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
+fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit, navigate: (Route) -> Unit = {}) {
     val context = LocalContext.current
     val prefs = rememberPrefs()
     val service by rememberService()
@@ -385,7 +385,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
                 SettingsSection.AVAILABILITY -> availability(prefs, service)
                 SettingsSection.SECURITY -> security(context, prefs, service)
                 SettingsSection.CONNECTION -> connection(context, prefs, service)
-                SettingsSection.BACKUP -> backup(context, prefs)
+                SettingsSection.BACKUP -> backup(context, prefs) { navigate(Route.Restore) }
             }
         }
     }

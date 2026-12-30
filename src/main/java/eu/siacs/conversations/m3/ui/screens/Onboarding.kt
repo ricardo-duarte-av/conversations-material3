@@ -98,7 +98,7 @@ fun LoadingScreen() {
 }
 
 @Composable
-fun WelcomeScreen(onLogin: () -> Unit, onRegister: () -> Unit) {
+fun WelcomeScreen(onLogin: () -> Unit, onRegister: () -> Unit, onRestore: () -> Unit = {}) {
     Scaffold { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
         Column(
@@ -152,6 +152,8 @@ fun WelcomeScreen(onLogin: () -> Unit, onRegister: () -> Unit) {
             ) {
                 Text(stringResource(R.string.m3_welcome_register), style = ButtonDefaults.textStyleFor(height))
             }
+            Spacer(Modifier.height(4.dp))
+            androidx.compose.material3.TextButton(onClick = onRestore) { Text(stringResource(R.string.restore_backup)) }
             Spacer(Modifier.height(8.dp))
         }
         }
