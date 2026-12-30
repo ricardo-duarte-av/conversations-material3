@@ -121,6 +121,8 @@ data class ChatHeader(
     val inGroupCall: Boolean = false,
     /** In a moderated group without voice (XEP-0045 visitor): messages would be refused. */
     val voiceless: Boolean = false,
+    /** OX: the contact switched to a key we have not accepted yet. */
+    val oxKeyChanged: Boolean = false,
 )
 
 enum class Encryption { NONE, OMEMO, PGP, OX }
@@ -199,3 +201,30 @@ data class HatForm(
 
 @Immutable
 data class Fingerprint(val value: String, val trusted: Boolean, val verified: Boolean, val active: Boolean)
+
+/** Trust decision for one OMEMO device key. */
+enum class KeyTrust { UNDECIDED, TRUSTED, UNTRUSTED, VERIFIED }
+
+data class DeviceKey(
+    /** Raw fingerprint as the trust store keys it ("05…"). */
+    val fingerprint: String,
+    val pretty: String,
+    val trust: KeyTrust,
+    val active: Boolean,
+)
+
+/** Everything the keys and trust screen shows for one address (a contact, or our own account). */
+data class KeysState(
+    val accountUuid: String,
+    val address: String,
+    val self: Boolean,
+    /** Our own OMEMO fingerprint, on our own page. */
+    val ownOmemo: String?,
+    val devices: List<DeviceKey>,
+    /** The contact announces OMEMO 2 devices. */
+    val omemo2: Boolean,
+    /** OX: our own fingerprint, or the contact's pinned one. */
+    val ox: String?,
+    /** OX: the new fingerprint a contact switched to, until accepted. */
+    val oxChanged: String?,
+)

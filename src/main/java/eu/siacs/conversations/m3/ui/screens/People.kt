@@ -343,6 +343,7 @@ fun ProfileRoute(
     controller: XmppController,
     onBack: () -> Unit,
     openChat: (String) -> Unit,
+    openKeys: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val service by rememberService()
@@ -372,7 +373,7 @@ fun ProfileRoute(
             val uuid = current.conversationUuid ?: controller.startChat(accountUuid, address)
             if (uuid != null) controller.call(uuid, video)
         },
-        onManageKeys = { controller.openOmemoKeys(accountUuid, address) },
+        onManageKeys = openKeys,
         onBlock = { controller.toggleBlock(accountUuid, address) },
         onRemove = {
             controller.deleteContact(accountUuid, address)

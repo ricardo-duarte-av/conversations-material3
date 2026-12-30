@@ -158,8 +158,16 @@ object Mappers {
             voiceless =
                 isGroup && conversation.mucOptions.online() &&
                     conversation.mucOptions.self.role == im.conversations.android.xmpp.model.muc.Role.VISITOR,
+            oxKeyChanged = !isGroup && encryption == Encryption.OX && oxKeyChanged(conversation),
         )
     }
+
+    private fun oxKeyChanged(conversation: Conversation): Boolean =
+        runCatching {
+            conversation.account.xmppConnection
+                ?.getManager(eu.siacs.conversations.xmpp.manager.OxManager::class.java)
+                ?.changedFingerprint(conversation.address) != null
+        }.getOrDefault(false)
 
     private fun kindOf(message: Message): MessageKind {
         val transferable = message.transferable

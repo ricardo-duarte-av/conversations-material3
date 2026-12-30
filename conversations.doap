@@ -445,7 +445,7 @@
             <xmpp:xep rdf:resource="https://xmpp.org/extensions/xep-0373.html"/>
             <xmpp:status>partial</xmpp:status>
             <xmpp:version>0.8.0</xmpp:version>
-            <xmpp:note xml:lang="en">PGPainless; keys published on PEP, trusted on first use; no secret key backup</xmpp:note>
+            <xmpp:note xml:lang="en">PGPainless; keys published on PEP, trusted on first use with key-change warnings; secret key backup and restore (§5)</xmpp:note>
         </xmpp:SupportedXep>
     </implements>
     <implements>

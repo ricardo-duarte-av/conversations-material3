@@ -123,6 +123,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -198,6 +199,7 @@ import kotlinx.coroutines.withContext
 /** Callbacks the chat screen can trigger. */
 data class ChatCallbacks(
     val onRequestVoice: () -> Unit = {},
+    val onOpenKeys: () -> Unit = {},
     val onBack: () -> Unit = {},
     val onSend: (String, XmppController.OutgoingExtras) -> Boolean = { _, _ -> false },
     val onRetract: (String) -> Unit = {},
@@ -347,6 +349,10 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                     }
                 },
                 onRequestVoice = { controller.requestVoice(uuid) },
+                onOpenKeys = {
+                    val account = controller.conversation(uuid)?.account?.uuid
+                    if (account != null && header != null) navigate(Route.Keys(account, header.address))
+                },
                 onCall = { video ->
                     if (header?.isGroup == true) {
                         controller.groupCall(uuid, video) { navigate(Route.GroupCall(uuid)) }
@@ -506,6 +512,9 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (!state.loaded) {
                 LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp))
+            }
+            if (header?.oxKeyChanged == true) {
+                OxKeyChangedBanner(callbacks.onOpenKeys, Modifier.align(Alignment.TopCenter).zIndex(1f))
             }
             LazyColumn(
                 state = listState,
@@ -1720,3 +1729,23 @@ private fun VoicelessBar(onRequest: () -> Unit) {
 @Composable
 private fun messageTextStyle(): androidx.compose.ui.text.TextStyle =
     if (LocalThemePrefs.current.largeFont) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal) else MaterialTheme.typography.bodyLarge
+
+/** Floating warning while the contact's OpenPGP key changed and the new one is not accepted yet. */
+@Composable
+private fun OxKeyChangedBanner(onReview: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onReview,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        shadowElevation = 3.dp,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Warning, null)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.m3_ox_changed_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.m3_ox_review), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}

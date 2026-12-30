@@ -146,6 +146,7 @@ public final class Namespace {
     public static final String THUMBS = "urn:xmpp:thumbs:1";
     public static final String OPENPGP = "urn:xmpp:openpgp:0";
     public static final String OPENPGP_PUBLIC_KEYS = "urn:xmpp:openpgp:0:public-keys";
+    public static final String OPENPGP_SECRET_KEY = "urn:xmpp:openpgp:0:secret-key";
     public static final String OMEMO2 = "urn:xmpp:omemo:2";
     public static final String OMEMO2_DEVICES = "urn:xmpp:omemo:2:devices";
     public static final String OMEMO2_BUNDLES = "urn:xmpp:omemo:2:bundles";

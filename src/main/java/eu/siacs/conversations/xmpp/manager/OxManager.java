@@ -23,6 +23,7 @@ import im.conversations.android.xmpp.StreamElementWriter;
 import im.conversations.android.xmpp.model.ox.OpenPgp;
 import im.conversations.android.xmpp.model.ox.PubKey;
 import im.conversations.android.xmpp.model.ox.PublicKeysList;
+import im.conversations.android.xmpp.model.ox.SecretKey;
 import im.conversations.android.xmpp.model.ox.SignCrypt;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +45,7 @@ public class OxManager extends AbstractManager {
 
     private static final String OWN_KEY = "ox:key";
     private static final String CERT_PREFIX = "ox:cert:";
+    private static final String CHANGED_PREFIX = "ox:changed:";
     private static final long FETCH_TIMEOUT_SECONDS = 15;
     private static final int RPAD_MAX = 200;
 
@@ -190,6 +192,118 @@ public class OxManager extends AbstractManager {
     /** Forgets the pinned key of [address]; the next message fetches it again. */
     public void resetPinnedKey(final Jid address) {
         getDatabase().deleteOmemo2(getAccount(), CERT_PREFIX + address.asBareJid());
+        getDatabase().deleteOmemo2(getAccount(), CHANGED_PREFIX + address.asBareJid());
+    }
+
+    /** The fingerprint [address] currently announces in its public key list. Blocks on network. */
+    public String announcedFingerprint(final Jid address) {
+        try {
+            final PublicKeysList list =
+                    getManager(PubSubManager.class)
+                            .fetchMostRecentItem(address.asBareJid(), Namespace.OPENPGP_PUBLIC_KEYS, PublicKeysList.class)
+                            .get(FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (list == null) {
+                return null;
+            }
+            String fingerprint = null;
+            for (final Element metadata : list.getChildren()) {
+                if ("pubkey-metadata".equals(metadata.getName()) && metadata.getAttribute("v4-fingerprint") != null) {
+                    fingerprint = metadata.getAttribute("v4-fingerprint");
+                }
+            }
+            return fingerprint == null ? null : fingerprint.toUpperCase(java.util.Locale.ROOT);
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Compares the pinned key of [address] with the one it announces now. A different one is
+     * remembered as a key change, which the UI shows until the user accepts or dismisses it.
+     * Returns the new fingerprint, or null when nothing changed. Blocks on network.
+     */
+    public String checkForKeyChange(final Jid address) {
+        final Jid bare = address.asBareJid();
+        final String pinned = pinnedFingerprint(bare);
+        final String announced = announcedFingerprint(bare);
+        if (pinned == null || announced == null || pinned.equalsIgnoreCase(announced)) {
+            getDatabase().deleteOmemo2(getAccount(), CHANGED_PREFIX + bare);
+            return null;
+        }
+        getDatabase().putOmemo2(getAccount(), CHANGED_PREFIX + bare, announced.getBytes(StandardCharsets.UTF_8));
+        return announced;
+    }
+
+    /** The new fingerprint [address] switched to, if a key change is pending (no network). */
+    public String changedFingerprint(final Jid address) {
+        final byte[] changed = getDatabase().getOmemo2(getAccount(), CHANGED_PREFIX + address.asBareJid());
+        return changed == null ? null : new String(changed, StandardCharsets.UTF_8);
+    }
+
+    /** Trusts the key [address] announces now in place of the pinned one. Blocks on network. */
+    public String acceptNewKey(final Jid address) {
+        resetPinnedKey(address);
+        final OpenPGPCertificate certificate = certificate(address);
+        return certificate == null ? null : OxCrypto.fingerprint(certificate);
+    }
+
+    // ---- secret key backup (XEP-0373 §5) ----------------------------------------------------
+
+    /**
+     * Encrypts our secret key with a fresh backup code and stores it in a private PEP node.
+     * Returns the code the user must write down. Blocks on network.
+     */
+    public String createBackup() throws Exception {
+        final String code = OxCrypto.newBackupCode();
+        final byte[] encrypted = OxCrypto.encryptWithPassphrase(OxCrypto.encodeSecret(key()), code);
+        final SecretKey secretKey = new SecretKey();
+        secretKey.setContent(BaseEncoding.base64().encode(encrypted));
+        getManager(PubSubManager.class)
+                .publish(
+                        getAccount().getJid().asBareJid(),
+                        secretKey,
+                        "current",
+                        Namespace.OPENPGP_SECRET_KEY,
+                        NodeConfiguration.WHITELIST)
+                .get(FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        return code;
+    }
+
+    /** Whether a secret key backup exists on our server. Blocks on network. */
+    public boolean hasBackup() {
+        return fetchBackup() != null;
+    }
+
+    private byte[] fetchBackup() {
+        try {
+            final SecretKey secretKey =
+                    getManager(PubSubManager.class)
+                            .fetchMostRecentItem(getAccount().getJid().asBareJid(), Namespace.OPENPGP_SECRET_KEY, SecretKey.class)
+                            .get(FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            final String content = secretKey == null ? null : secretKey.getContent();
+            return content == null ? null : BaseEncoding.base64().decode(content.replaceAll("\\s", ""));
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Replaces our key with the one in the server backup, decrypted with [code]. Returns its
+     * fingerprint. Blocks on network; throws when there is no backup or the code is wrong.
+     */
+    public String restoreBackup(final String code) throws Exception {
+        final byte[] backup = fetchBackup();
+        if (backup == null) {
+            throw new IllegalStateException("No backup on the server");
+        }
+        final byte[] secret = OxCrypto.decryptWithPassphrase(backup, OxCrypto.normalizeBackupCode(code));
+        final OpenPGPKey restored = OxCrypto.parseKey(secret);
+        synchronized (this) {
+            getDatabase().putOmemo2(getAccount(), OWN_KEY, OxCrypto.encode(restored));
+            key = restored;
+        }
+        publish();
+        return OxCrypto.fingerprint(OxCrypto.certificate(restored));
     }
 
     // ---- sending ----------------------------------------------------------------------------
@@ -261,6 +375,10 @@ public class OxManager extends AbstractManager {
         }
         final var opened =
                 OxCrypto.decryptAndVerify(BaseEncoding.base64().decode(content.replaceAll("\\s", "")), key(), senders);
+        if (!self && senderCertificate != null && !opened.getVerified()) {
+            // signed by a key we have not pinned: the contact may have switched keys
+            checkForKeyChange(bare);
+        }
         final Element signCrypt = parse(opened.getPlaintext());
         if (signCrypt == null || !"signcrypt".equals(signCrypt.getName())) {
             throw new IllegalArgumentException("Not a signcrypt element");

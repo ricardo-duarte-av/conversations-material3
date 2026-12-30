@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -184,7 +185,7 @@ fun AccountsScreen(
 }
 
 @Composable
-fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> Unit) {
+fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> Unit, openKeys: (String) -> Unit = {}) {
     val account = rememberAccounts().firstOrNull { it.uuid == uuid } ?: return
     var confirmDelete by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
@@ -276,6 +277,16 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
                     supportingContent = { Text(stringResource(R.string.m3_contact_card_summary)) },
                     trailingContent = { Icon(Icons.Rounded.Edit, null) },
                 ) { Text(stringResource(R.string.m3_contact_card)) }
+            }
+            item(key = "keysLabel") { SectionLabel(stringResource(R.string.m3_keys_title)) }
+            item(key = "keys") {
+                SegmentedListItem(
+                    onClick = { openKeys(account.jid) },
+                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    colors = segmentedContainerColors(),
+                    leadingContent = { Icon(Icons.Rounded.Key, null) },
+                    supportingContent = { Text(stringResource(R.string.m3_keys_entry_summary)) },
+                ) { Text(stringResource(R.string.m3_keys_title)) }
             }
             item(key = "label") { SectionLabel(stringResource(R.string.m3_account)) }
             item(key = "enabled") {

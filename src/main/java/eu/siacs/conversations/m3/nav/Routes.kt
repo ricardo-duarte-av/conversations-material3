@@ -19,6 +19,9 @@ sealed interface Route {
 
     data class GroupInfo(val uuid: String) : Route
 
+    /** OMEMO and OX keys of a contact, or of our own account when [address] is the account's. */
+    data class Keys(val accountUuid: String, val address: String) : Route
+
     /** XEP-0272 group call of a group chat. */
     data class GroupCall(val uuid: String) : Route
 

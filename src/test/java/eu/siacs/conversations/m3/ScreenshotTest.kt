@@ -309,4 +309,39 @@ class ScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun settingsBackup() = snap("15_settings_backup") { SettingsPageRoute(SettingsSection.BACKUP) {} }
+
+    @Test
+    fun keys() =
+        snap("16_keys") {
+            eu.siacs.conversations.m3.ui.screens.KeysScreen(
+                state =
+                    eu.siacs.conversations.m3.model.KeysState(
+                        accountUuid = "a",
+                        address = "juliet@example.org",
+                        self = false,
+                        ownOmemo = null,
+                        devices =
+                            listOf(
+                                eu.siacs.conversations.m3.model.DeviceKey(
+                                    "05aa", "a1b2c3d4 e5f60718 293a4b5c 6d7e8f90 a1b2c3d4 e5f60718 293a4b5c 6d7e8f90",
+                                    eu.siacs.conversations.m3.model.KeyTrust.VERIFIED, true,
+                                ),
+                                eu.siacs.conversations.m3.model.DeviceKey(
+                                    "05bb", "0f1e2d3c 4b5a6978 8796a5b4 c3d2e1f0 0f1e2d3c 4b5a6978 8796a5b4 c3d2e1f0",
+                                    eu.siacs.conversations.m3.model.KeyTrust.UNDECIDED, true,
+                                ),
+                                eu.siacs.conversations.m3.model.DeviceKey(
+                                    "05cc", "99887766 55443322 11009988 77665544 33221100 99887766 55443322 11009988",
+                                    eu.siacs.conversations.m3.model.KeyTrust.TRUSTED, false,
+                                ),
+                            ),
+                        omemo2 = true,
+                        ox = "3A7F 21C9 0B44 E5D2 9C10 77AB 4E6F 0D3B 82C5 19FA",
+                        oxChanged = "7B10 9EE2 54CA 0F81 33D9 A6B2 C47E 1F05 9D6A 280C",
+                    ),
+                busy = false,
+                callbacks = eu.siacs.conversations.m3.ui.screens.KeysCallbacks(),
+                onBack = {},
+            )
+        }
 }

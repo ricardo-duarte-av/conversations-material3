@@ -634,9 +634,82 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         activity.startActivity(intent)
     }
 
-    fun openOmemoKeys(accountUuid: String, address: String) {
-        val contact = contact(accountUuid, address) ?: return
-        activity.switchToContactDetails(contact)
+    // ---- keys and trust ----------------------------------------------------------------------
+
+    fun keys(accountUuid: String, address: String): eu.siacs.conversations.m3.model.KeysState? =
+        service?.let { KeysMapper.keys(it, accountUuid, address) }
+
+    /** Trusts or distrusts an OMEMO device; an undecided device becomes active and decided. */
+    fun setKeyTrust(accountUuid: String, fingerprint: String, trusted: Boolean) {
+        val axolotl = account(accountUuid)?.axolotlService ?: return
+        axolotl.setFingerprintTrust(fingerprint, eu.siacs.conversations.crypto.axolotl.FingerprintStatus.createActive(trusted))
+        bridge.invalidate()
+    }
+
+    /** Marks an OMEMO key as compromised-for-us (legacy "distrust"). */
+    fun purgeKey(accountUuid: String, fingerprint: String) {
+        account(accountUuid)?.axolotlService?.distrustFingerprint(fingerprint) ?: return
+        bridge.invalidate()
+    }
+
+    /** Verifies fingerprints from a scanned xmpp: URI. Returns false when the code does not fit [address]. */
+    fun verifyScanned(accountUuid: String, address: String, code: String): Boolean {
+        val service = service ?: return false
+        val account = account(accountUuid) ?: return false
+        val uri =
+            when (val parsed = runCatching { de.gultsch.common.MiniUri.tryParse(code.trim()) }.getOrNull()) {
+                is de.gultsch.common.MiniUri.Xmpp -> parsed
+                is de.gultsch.common.MiniUri.Transformable -> parsed.transform() as? de.gultsch.common.MiniUri.Xmpp
+                else -> null
+            } ?: return false
+        if (!uri.isAddress || !uri.hasOmemoFingerprints() || uri.asJid()?.asBareJid()?.toString() != address) return false
+        val verified =
+            if (account.jid.asBareJid().toString() == address) {
+                service.verifyFingerprints(account, uri.omemoFingerprints)
+            } else {
+                val contact = contact(accountUuid, address) ?: return false
+                service.verifyFingerprints(contact, uri.omemoFingerprints)
+            }
+        bridge.invalidate()
+        return verified
+    }
+
+    private fun oxManager(accountUuid: String): eu.siacs.conversations.xmpp.manager.OxManager? =
+        account(accountUuid)?.xmppConnection?.getManager(eu.siacs.conversations.xmpp.manager.OxManager::class.java)
+
+    /** Looks for a new OX key of [address]; returns its fingerprint when it changed. */
+    suspend fun oxCheck(accountUuid: String, address: String): String? {
+        val ox = oxManager(accountUuid) ?: return null
+        val changed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ox.checkForKeyChange(Jid.of(address)) }
+        bridge.invalidate()
+        return changed
+    }
+
+    /** Trusts the OX key [address] announces now. Returns its fingerprint, or null when none could be fetched. */
+    suspend fun oxAcceptNewKey(accountUuid: String, address: String): String? {
+        val ox = oxManager(accountUuid) ?: return null
+        val fingerprint = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ox.acceptNewKey(Jid.of(address)) }
+        bridge.invalidate()
+        return fingerprint
+    }
+
+    /** Creates an OX secret key backup on the server; returns the backup code, or null on failure. */
+    suspend fun oxCreateBackup(accountUuid: String): String? {
+        val ox = oxManager(accountUuid) ?: return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ox.createBackup() }.getOrNull() }
+    }
+
+    /** Restores our OX key from the server backup. */
+    suspend fun oxRestoreBackup(accountUuid: String, code: String): Result<String> {
+        val ox = oxManager(accountUuid) ?: return Result.failure(IllegalStateException("offline"))
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ox.restoreBackup(code) } }
+        bridge.invalidate()
+        return result
+    }
+
+    suspend fun oxHasBackup(accountUuid: String): Boolean {
+        val ox = oxManager(accountUuid) ?: return false
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ox.hasBackup() }
     }
 
     /** The local file and MIME type of a media message, for the built-in viewer. */
