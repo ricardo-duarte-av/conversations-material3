@@ -10,6 +10,12 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -17,6 +23,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -139,5 +146,66 @@ fun initials(name: String): String {
         parts.isEmpty() -> "?"
         parts.size == 1 -> parts[0].take(1).uppercase()
         else -> (parts[0].take(1) + parts[1].take(1)).uppercase()
+    }
+}
+
+/** Expressive shapes a profile hero avatar can take; picked per contact so it stays stable. */
+private val HeroShapes =
+    listOf(
+        MaterialShapes.Cookie4Sided,
+        MaterialShapes.Cookie6Sided,
+        MaterialShapes.Cookie7Sided,
+        MaterialShapes.Cookie9Sided,
+        MaterialShapes.Cookie12Sided,
+        MaterialShapes.Sunny,
+        MaterialShapes.VerySunny,
+        MaterialShapes.Clover4Leaf,
+        MaterialShapes.Clover8Leaf,
+        MaterialShapes.SoftBurst,
+        MaterialShapes.Flower,
+        MaterialShapes.Pentagon,
+        MaterialShapes.Gem,
+    )
+
+private const val HERO_ROTATION_MS = 40_000
+
+/**
+ * The large avatar at the top of a profile: the picture sits inside an expressive polygon
+ * (chosen from [seed]) that slowly rotates while the picture itself stays upright.
+ */
+@Composable
+fun HeroAvatar(
+    key: AvatarKey?,
+    name: String,
+    color: Int,
+    seed: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 168.dp,
+) {
+    val polygon = HeroShapes[Math.floorMod(seed.lowercase().hashCode(), HeroShapes.size)]
+    val shape = polygon.toShape()
+    val rotation by
+        rememberInfiniteTransition(label = "hero")
+            .animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(HERO_ROTATION_MS, easing = LinearEasing), RepeatMode.Restart),
+                label = "heroRotation",
+            )
+    Box(
+        modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotation }
+            .clip(shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Avatar(
+            key,
+            name,
+            color,
+            size = size,
+            shape = androidx.compose.ui.graphics.RectangleShape,
+            modifier = Modifier.graphicsLayer { rotationZ = -rotation },
+        )
     }
 }

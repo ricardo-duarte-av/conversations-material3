@@ -501,4 +501,50 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         val contact = contact(accountUuid, address) ?: return
         activity.switchToContactDetails(contact)
     }
+
+    /** The local file and MIME type of a media message, for the built-in viewer. */
+    fun mediaFile(uuid: String, messageUuid: String): Pair<java.io.File, String?>? {
+        val service = service ?: return null
+        val message = conversation(uuid)?.findMessageWithUuid(messageUuid) ?: return null
+        val file = service.fileBackend.getFile(message)
+        return if (file.exists()) file to message.mimeType else null
+    }
+
+    fun setDisplayName(accountUuid: String, name: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        account.setDisplayName(name.trim().ifEmpty { null })
+        service.databaseBackend.updateAccount(account)
+        service.publishDisplayName(account)
+        bridge.invalidate()
+    }
+
+    fun setStatus(accountUuid: String, availability: im.conversations.android.xmpp.model.stanza.Presence.Availability, message: String) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        service.changeStatus(account, eu.siacs.conversations.entities.PresenceTemplate(availability, message.trim()), account.pgpSignature)
+        bridge.invalidate()
+    }
+
+    fun publishAvatar(accountUuid: String, image: Uri) {
+        val service = service ?: return
+        val account = account(accountUuid) ?: return
+        service.publishAvatar(
+            account,
+            image,
+            true,
+            object : eu.siacs.conversations.ui.interfaces.OnAvatarPublication {
+                override fun onAvatarPublicationSucceeded() {
+                    activity.runOnUiThread {
+                        toast(R.string.m3_avatar_updated)
+                        bridge.invalidate()
+                    }
+                }
+
+                override fun onAvatarPublicationFailed(res: Int) {
+                    activity.runOnUiThread { toast(res) }
+                }
+            },
+        )
+    }
 }

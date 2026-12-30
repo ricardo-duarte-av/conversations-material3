@@ -91,7 +91,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SmallFloatingActionButton
@@ -153,6 +152,7 @@ import eu.siacs.conversations.m3.theme.AvatarTheme
 import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
+import eu.siacs.conversations.m3.ui.components.AppBottomSheet
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.containerTransform
@@ -324,8 +324,11 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                 onReact = { messageUuid, emoji -> controller.toggleReaction(uuid, messageUuid, emoji) },
                 onDownload = { controller.download(uuid, it) },
                 onOpen = { message ->
+                    val viewable = message.kind == MessageKind.IMAGE || message.kind == MessageKind.VIDEO || message.kind == MessageKind.AUDIO
                     if (message.kind == MessageKind.LOCATION) {
                         controller.openLocation(uuid, message.uuid)
+                    } else if (viewable && message.attachment?.path != null) {
+                        navigate(Route.Media(uuid, message.uuid))
                     } else {
                         controller.open(uuid, message.uuid)
                     }
@@ -760,8 +763,8 @@ private fun Bubble(
             Modifier.clip(shape).combinedClickable(
                 onClick = {
                     when (message.kind) {
-                        MessageKind.IMAGE, MessageKind.VIDEO, MessageKind.FILE, MessageKind.AUDIO, MessageKind.LOCATION ->
-                            callbacks.onOpen(message)
+                        MessageKind.IMAGE, MessageKind.VIDEO, MessageKind.FILE, MessageKind.LOCATION -> callbacks.onOpen(message)
+                        MessageKind.AUDIO -> if (message.attachment?.path == null) callbacks.onOpen(message)
                         MessageKind.DOWNLOAD -> callbacks.onDownload(message.uuid)
                         else -> if (failed) callbacks.onRetry(message.uuid)
                     }
@@ -892,6 +895,15 @@ private fun MediaContent(message: MessageItem, shape: Shape) {
 @Composable
 private fun FileContent(message: MessageItem) {
     val attachment = message.attachment
+    val audioPath = attachment?.path
+    if (message.kind == MessageKind.AUDIO && audioPath != null && message.progress == null) {
+        InlineAudioPlayer(
+            File(audioPath),
+            attachment.durationMs.toLong(),
+            Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp).widthIn(min = 220.dp, max = 280.dp),
+        )
+        return
+    }
     Row(
         Modifier.padding(start = 12.dp, end = 16.dp, top = 12.dp).widthIn(min = 200.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1100,61 +1112,23 @@ private fun Composer(
 
 @Composable
 private fun AttachSheet(onDismiss: () -> Unit, onPick: (() -> Unit) -> Unit, callbacks: ChatCallbacks) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(
-            stringResource(R.string.m3_attach),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 24.dp, bottom = 16.dp),
+    val options =
+        listOf(
+            Triple(Icons.Rounded.Image, R.string.m3_gallery, callbacks.onPickMedia),
+            Triple(Icons.Rounded.PhotoCamera, R.string.m3_camera, callbacks.onTakePhoto),
+            Triple(Icons.AutoMirrored.Rounded.InsertDriveFile, R.string.m3_file, callbacks.onPickFile),
+            Triple(Icons.Rounded.Mic, R.string.m3_voice, callbacks.onRecordVoice),
         )
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            AttachOption(
-                Icons.Rounded.Image,
-                R.string.m3_gallery,
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { onPick(callbacks.onPickMedia) }
-            AttachOption(
-                Icons.Rounded.PhotoCamera,
-                R.string.m3_camera,
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.onSecondaryContainer,
-            ) { onPick(callbacks.onTakePhoto) }
-            AttachOption(
-                Icons.AutoMirrored.Rounded.InsertDriveFile,
-                R.string.m3_file,
-                MaterialTheme.colorScheme.tertiaryContainer,
-                MaterialTheme.colorScheme.onTertiaryContainer,
-            ) { onPick(callbacks.onPickFile) }
-            AttachOption(
-                Icons.Rounded.Mic,
-                R.string.m3_voice,
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { onPick(callbacks.onRecordVoice) }
+    AppBottomSheet(onDismiss = onDismiss, title = stringResource(R.string.m3_attach)) {
+        options.forEachIndexed { index, (icon, label, action) ->
+            SegmentedListItem(
+                onClick = { onPick(action) },
+                shapes = ListItemDefaults.segmentedShapes(index, options.size),
+                colors = segmentedContainerColors(),
+                leadingContent = { Icon(icon, null) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+            ) { Text(stringResource(label)) }
         }
-    }
-}
-
-@Composable
-private fun AttachOption(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: Int,
-    container: Color,
-    content: Color,
-    onClick: () -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(
-            onClick = onClick,
-            shapes = IconButtonDefaults.shapes(),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
-            modifier = Modifier.size(IconButtonDefaults.largeContainerSize()),
-        ) { Icon(icon, null, Modifier.size(IconButtonDefaults.largeIconSize)) }
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -1171,8 +1145,8 @@ private fun MessageActionsSheet(
     onDownload: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 24.dp)) {
+    AppBottomSheet(onDismiss = onDismiss) {
+        Column {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

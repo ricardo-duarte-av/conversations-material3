@@ -19,6 +19,9 @@ sealed interface Route {
 
     data class GroupInfo(val uuid: String) : Route
 
+    /** Built-in full-screen viewer for an image, video or audio message. */
+    data class Media(val uuid: String, val messageUuid: String) : Route
+
     data object Accounts : Route
 
     data class AccountDetail(val uuid: String) : Route

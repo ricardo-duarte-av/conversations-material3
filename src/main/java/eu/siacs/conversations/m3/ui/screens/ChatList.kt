@@ -65,7 +65,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
@@ -110,6 +109,7 @@ import eu.siacs.conversations.m3.model.Delivery
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
+import eu.siacs.conversations.m3.ui.components.AppBottomSheet
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.EmptyState
 import eu.siacs.conversations.m3.ui.components.PresenceDot
@@ -612,8 +612,8 @@ private fun ChatActionsSheet(
     onArchive: () -> Unit,
     onMute: (Long) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 24.dp)) {
+    AppBottomSheet(onDismiss = onDismiss) {
+        Column {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(chat.avatar, chat.title, chat.avatarColor, size = 48.dp, isGroup = chat.isGroup)
                 Spacer(Modifier.width(16.dp))

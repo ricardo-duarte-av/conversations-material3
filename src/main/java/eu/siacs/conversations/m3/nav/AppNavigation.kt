@@ -46,6 +46,7 @@ import eu.siacs.conversations.m3.ui.screens.ChatRoute
 import eu.siacs.conversations.m3.ui.screens.GroupInfoRoute
 import eu.siacs.conversations.m3.ui.screens.LoadingScreen
 import eu.siacs.conversations.m3.ui.screens.LoginRoute
+import eu.siacs.conversations.m3.ui.screens.MediaViewerRoute
 import eu.siacs.conversations.m3.ui.screens.NewChatRoute
 import eu.siacs.conversations.m3.ui.screens.ProfileRoute
 import eu.siacs.conversations.m3.ui.screens.SettingsPageRoute
@@ -176,6 +177,7 @@ private fun Screen(
                 openChat = { uuid -> navigate(Route.Chat(uuid)) },
             )
         is Route.GroupInfo -> GroupInfoRoute(uuid = route.uuid, controller = controller, onBack = back)
+        is Route.Media -> MediaViewerRoute(uuid = route.uuid, messageUuid = route.messageUuid, controller = controller, onBack = back)
         Route.Accounts -> AccountsRoute(controller = controller, onBack = back, navigate = navigate)
         is Route.AccountDetail -> AccountDetailRoute(uuid = route.uuid, controller = controller, onBack = back)
         Route.Settings -> SettingsRoute(onBack = back, navigate = navigate)

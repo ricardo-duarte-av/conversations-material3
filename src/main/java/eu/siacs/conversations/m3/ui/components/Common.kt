@@ -27,6 +27,13 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -180,3 +187,34 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun segmentedContainerColors() =
     androidx.compose.material3.ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+
+private val SheetSideMarginWide = 56.dp
+private val CompactWidth = 600.dp
+
+/**
+ * The app's modal bottom sheet: opens fully expanded, is capped at the M3 max width (640dp) and,
+ * on medium and wider windows, keeps the 56dp side margin from the edges. An optional headline
+ * sits under the drag handle.
+ */
+@Composable
+fun AppBottomSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        sheetMaxWidth = BottomSheetDefaults.SheetMaxWidth,
+        modifier = if (windowWidth >= CompactWidth) Modifier.padding(horizontal = SheetSideMarginWide) else Modifier,
+    ) {
+        Column(Modifier.fillMaxWidth().widthIn(max = BottomSheetDefaults.SheetMaxWidth).padding(bottom = 16.dp)) {
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
+                )
+            }
+            content()
+        }
+    }
+}

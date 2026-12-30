@@ -110,6 +110,10 @@ data class AccountItem(
     val enabled: Boolean,
     val avatar: AvatarKey?,
     val avatarColor: Int,
+    /** The display name the user set, if any (the [displayName] falls back to the address). */
+    val nick: String? = null,
+    val availability: String = "ONLINE",
+    val statusMessage: String? = null,
 )
 
 @Immutable

@@ -155,4 +155,15 @@
     <string name="m3_accounts_summary">Your XMPP addresses, status, devices</string>
     <string name="m3_pref_avatar_colors">Chat colors from avatar</string>
     <string name="m3_pref_avatar_colors_summary">Tint each conversation with the colors of its avatar</string>
+    <string name="m3_not_set">Not set</string>
+    <string name="m3_display_name">Display name</string>
+    <string name="m3_display_name_summary">Shown to your contacts instead of your address</string>
+    <string name="m3_status_xa">Not available</string>
+    <string name="m3_status_message">Status message</string>
+    <string name="m3_save">Save</string>
+    <string name="m3_change_picture">Change profile picture</string>
+    <string name="m3_avatar_updated">Profile picture updated</string>
+    <string name="m3_open_with">Open with…</string>
+    <string name="m3_play">Play</string>
+    <string name="m3_pause">Pause</string>
 </resources>

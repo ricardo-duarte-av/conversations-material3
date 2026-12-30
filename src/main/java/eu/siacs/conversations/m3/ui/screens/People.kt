@@ -89,6 +89,7 @@ import eu.siacs.conversations.m3.theme.LocalThemePrefs
 import eu.siacs.conversations.m3.ui.SharedKeys
 import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
+import eu.siacs.conversations.m3.ui.components.HeroAvatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.EmptyState
 import eu.siacs.conversations.m3.ui.components.PresenceDot
@@ -468,12 +469,11 @@ fun ProfileScreen(
 private fun ProfileHero(profile: ContactProfile) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center) {
-            Avatar(
+            HeroAvatar(
                 profile.avatar,
                 profile.name,
                 profile.avatarColor,
-                size = 144.dp,
-                isGroup = profile.isGroup,
+                seed = profile.address,
                 modifier = Modifier.sharedItem(SharedKeys.chatAvatar(profile.conversationUuid ?: profile.address)),
             )
             PresenceDot(profile.presence, Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 24.dp)

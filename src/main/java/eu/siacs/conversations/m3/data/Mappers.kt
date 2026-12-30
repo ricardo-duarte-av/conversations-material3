@@ -325,6 +325,9 @@ object Mappers {
             enabled = account.isEnabled,
             avatar = AvatarKey.OfAccount(account.uuid),
             avatarColor = account.avatarBackgroundColor,
+            nick = account.displayName,
+            availability = account.presenceStatus.name,
+            statusMessage = account.presenceStatusMessage?.takeIf { it.isNotBlank() },
         )
     }
 
