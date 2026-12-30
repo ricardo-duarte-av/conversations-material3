@@ -89,7 +89,22 @@ fun MediaViewerRoute(uuid: String, messageUuid: String, controller: XmppControll
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val (file, mime) = media
+    MediaViewer(media.first, media.second, controller, onBack)
+}
+
+/** The viewer for a file from the media browser, which may belong to a message that is not loaded. */
+@Composable
+fun MediaFileRoute(path: String, mime: String?, controller: XmppController, onBack: () -> Unit) {
+    val file = remember(path) { File(path) }
+    if (!file.exists()) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    MediaViewer(file, mime, controller, onBack)
+}
+
+@Composable
+private fun MediaViewer(file: File, mime: String?, controller: XmppController, onBack: () -> Unit) {
     var chrome by remember { mutableStateOf(true) }
     // Bumped on every interaction with the controls so the hide timer starts over.
     var touches by remember { mutableIntStateOf(0) }

@@ -242,3 +242,15 @@ data class SearchHit(
     val avatar: AvatarKey,
     val avatarColor: Int,
 )
+
+enum class MediaKind { VISUAL, AUDIO, DOCUMENT }
+
+/** A file shared in a conversation, for the media browser. */
+data class MediaEntry(
+    val messageUuid: String,
+    val path: String,
+    val mime: String?,
+    val kind: MediaKind,
+    val video: Boolean,
+    val name: String,
+)

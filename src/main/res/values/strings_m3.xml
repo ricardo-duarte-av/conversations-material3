@@ -306,7 +306,6 @@
     <string name="m3_ox_restore_failed">No backup found, or the code is wrong</string>
     <string name="m3_keys_entry_summary">OMEMO and OpenPGP fingerprints, backups</string>
     <string name="m3_ox_review">Review</string>
-    <string name="m3_search_messages">Search messages</string>
     <string name="m3_search_in">Search in %1$s</string>
     <string name="m3_search_hint">Type at least two letters to search your message history</string>
     <string name="m3_search_nothing">No messages match</string>
@@ -315,4 +314,8 @@
         <item quantity="one">%d message</item>
         <item quantity="other">%d messages</item>
     </plurals>
+    <string name="m3_media_photos">Photos &amp; videos</string>
+    <string name="m3_media_audio">Audio</string>
+    <string name="m3_media_files">Files</string>
+    <string name="m3_media_empty">Nothing shared here yet</string>
 </resources>

@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import eu.siacs.conversations.R
 import eu.siacs.conversations.m3.data.Mappers
 import eu.siacs.conversations.m3.data.XmppController
+import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.data.rememberRevision
 import eu.siacs.conversations.m3.data.rememberService
 import eu.siacs.conversations.m3.model.AccountItem
@@ -565,7 +566,7 @@ private fun HeroAction(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 // ---- group info ----------------------------------------------------------------------------------
 
 @Composable
-fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit) {
+fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navigate: (Route) -> Unit = {}) {
     val context = LocalContext.current
     val service by rememberService()
     val revision by rememberRevision()
@@ -608,8 +609,8 @@ private fun GroupInfoScreen(uuid: String, current: ContactProfile, controller: X
             item(key = "hero") { ProfileHero(current.copy(conversationUuid = uuid)) }
             item(key = "actions") {
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    HeroAction(Icons.Rounded.PermMedia, stringResource(R.string.m3_media)) { controller.openMedia(uuid) }
-                    HeroAction(Icons.Rounded.Search, stringResource(R.string.m3_search_messages)) { controller.openSearch(uuid) }
+                    HeroAction(Icons.Rounded.PermMedia, stringResource(R.string.m3_media)) { navigate(Route.MediaBrowser(uuid)) }
+                    HeroAction(Icons.Rounded.Search, stringResource(R.string.m3_search_messages)) { navigate(Route.Search(uuid)) }
                     HeroAction(Icons.Rounded.Settings, stringResource(R.string.m3_group_settings)) { controller.openGroupDetails(uuid) }
                 }
             }

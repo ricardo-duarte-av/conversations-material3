@@ -364,7 +364,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                 onSetEncryption = { controller.setEncryption(uuid, it) },
                 onMute = { controller.mute(uuid, it) },
                 onSearch = { navigate(Route.Search(uuid)) },
-                onMedia = { controller.openMedia(uuid) },
+                onMedia = { navigate(Route.MediaBrowser(uuid)) },
                 onClearHistory = { controller.clearHistory(uuid) },
                 onLoadMore = {
                     val oldest = state.messages.firstOrNull()?.timestamp

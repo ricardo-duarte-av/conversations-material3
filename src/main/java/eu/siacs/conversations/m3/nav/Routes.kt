@@ -32,6 +32,12 @@ sealed interface Route {
     /** Built-in full-screen viewer for an image, video or audio message. */
     data class Media(val uuid: String, val messageUuid: String) : Route
 
+    /** Every photo, video, recording and file shared in a conversation. */
+    data class MediaBrowser(val conversationUuid: String) : Route
+
+    /** A file from the media browser, shown in the built-in viewer. */
+    data class MediaFile(val path: String, val mime: String?) : Route
+
     data object Accounts : Route
 
     data class AccountDetail(val uuid: String) : Route

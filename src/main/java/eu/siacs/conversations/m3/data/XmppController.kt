@@ -27,7 +27,6 @@ import eu.siacs.conversations.services.XmppConnectionService
 import eu.siacs.conversations.ui.BlockContactDialog
 import eu.siacs.conversations.ui.ConferenceDetailsActivity
 import eu.siacs.conversations.ui.EditAccountActivity
-import eu.siacs.conversations.ui.MediaBrowserActivity
 import eu.siacs.conversations.ui.RtpSessionActivity
 import eu.siacs.conversations.ui.TrustKeysActivity
 import eu.siacs.conversations.ui.XmppActivity
@@ -615,9 +614,50 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         ConferenceDetailsActivity.open(activity, conversation)
     }
 
-    fun openMedia(uuid: String) {
-        val conversation = conversation(uuid) ?: return
-        MediaBrowserActivity.launch(activity, conversation)
+    /** Every file shared in conversation [uuid], newest first. */
+    suspend fun mediaOf(uuid: String): List<eu.siacs.conversations.m3.model.MediaEntry> {
+        val service = service ?: return emptyList()
+        val conversation = conversation(uuid) ?: return emptyList()
+        val attachments =
+            kotlinx.coroutines.suspendCancellableCoroutine<List<eu.siacs.conversations.ui.util.Attachment>> { continuation ->
+                service.getAttachments(conversation, 0) { found ->
+                    if (continuation.isActive) continuation.resumeWith(Result.success(found))
+                }
+            }
+        return attachments.mapNotNull { attachment ->
+            val path = attachment.uri?.path ?: return@mapNotNull null
+            val mime = attachment.mime
+            val kind =
+                when {
+                    mime == null -> eu.siacs.conversations.m3.model.MediaKind.DOCUMENT
+                    mime.startsWith("image/") || mime.startsWith("video/") -> eu.siacs.conversations.m3.model.MediaKind.VISUAL
+                    mime.startsWith("audio/") -> eu.siacs.conversations.m3.model.MediaKind.AUDIO
+                    else -> eu.siacs.conversations.m3.model.MediaKind.DOCUMENT
+                }
+            eu.siacs.conversations.m3.model.MediaEntry(
+                messageUuid = attachment.uuid.toString(),
+                path = path,
+                mime = mime,
+                kind = kind,
+                video = mime?.startsWith("video/") == true,
+                name = java.io.File(path).name,
+            )
+        }
+    }
+
+    /** Opens a shared document or audio file in another app. */
+    fun openFile(entry: eu.siacs.conversations.m3.model.MediaEntry) {
+        val file = java.io.File(entry.path)
+        val uri = runCatching { eu.siacs.conversations.persistance.FileBackend.getUriForFile(activity, file) }.getOrNull() ?: return
+        val intent =
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, entry.mime ?: "*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            activity.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast(R.string.no_application_found)
+        }
     }
 
     fun editAccountAdvanced(accountUuid: String) {
