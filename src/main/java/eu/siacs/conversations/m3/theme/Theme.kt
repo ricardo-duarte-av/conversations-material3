@@ -29,7 +29,17 @@ val ExpressiveShapes =
     )
 
 /** User-facing theme preferences, mirrored from the legacy settings keys. */
-data class ThemePrefs(val darkMode: Int, val dynamicColor: Boolean, val avatarColors: Boolean = true)
+data class ThemePrefs(
+    val darkMode: Int,
+    val dynamicColor: Boolean,
+    val avatarColors: Boolean = true,
+    /** Sent messages filled with the accent color; otherwise a quieter tonal container. */
+    val colorfulBubbles: Boolean = true,
+    /** Sender avatars next to incoming group messages. */
+    val groupAvatars: Boolean = true,
+    /** Larger message text. */
+    val largeFont: Boolean = false,
+)
 
 val LocalThemePrefs = staticCompositionLocalOf { ThemePrefs(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, true) }
 

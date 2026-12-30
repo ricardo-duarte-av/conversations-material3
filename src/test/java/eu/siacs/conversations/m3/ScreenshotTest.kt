@@ -300,4 +300,13 @@ class ScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun about() = snap("12_about") { AboutRoute {} }
+
+    @Test
+    fun settingsSecurity() = snap("13_settings_security") { SettingsPageRoute(SettingsSection.SECURITY) {} }
+
+    @Test
+    fun settingsNotifications() = snap("14_settings_notifications") { SettingsPageRoute(SettingsSection.NOTIFICATIONS) {} }
+
+    @Test
+    fun settingsBackup() = snap("15_settings_backup") { SettingsPageRoute(SettingsSection.BACKUP) {} }
 }

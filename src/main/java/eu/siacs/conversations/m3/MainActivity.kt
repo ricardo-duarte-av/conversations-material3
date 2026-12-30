@@ -94,11 +94,20 @@ class MainActivity :
             settings.desiredNightMode,
             settings.isDynamicColorsDesired,
             prefs.getBoolean(eu.siacs.conversations.m3.theme.AVATAR_COLORS_KEY, true),
+            prefs.getBoolean(AppSettings.COLORFUL_CHAT_BUBBLES, resources.getBoolean(eu.siacs.conversations.R.bool.use_green_background)),
+            prefs.getBoolean(AppSettings.SHOW_AVATARS_11, resources.getBoolean(eu.siacs.conversations.R.bool.show_avatars)),
+            prefs.getBoolean(AppSettings.LARGE_FONT, resources.getBoolean(eu.siacs.conversations.R.bool.large_font)),
         )
     }
 
     fun refreshThemePrefs() {
         themePrefs.value = readThemePrefs()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        eu.siacs.conversations.ui.util.SettingsUtils.applyScreenshotSetting(this)
+        refreshThemePrefs()
     }
 
     override fun onStart() {

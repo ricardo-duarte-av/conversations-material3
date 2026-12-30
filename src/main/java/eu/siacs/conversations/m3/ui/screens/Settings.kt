@@ -32,6 +32,9 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
@@ -42,7 +45,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
@@ -90,7 +92,6 @@ import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.MorphingBlob
 import eu.siacs.conversations.m3.ui.components.SectionLabel
 import eu.siacs.conversations.m3.ui.containerTransform
-import eu.siacs.conversations.ui.activity.SettingsActivity
 
 private data class SettingsEntry(
     val key: String,
@@ -110,8 +111,7 @@ private fun EntryIcon(icon: ImageVector, shape: RoundedPolygon, container: Color
 
 @Composable
 fun SettingsRoute(onBack: () -> Unit, navigate: (Route) -> Unit) {
-    val context = LocalContext.current
-    val legacy = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+    val page = { section: SettingsSection -> { navigate(Route.SettingsPage(section)) } }
     val groups =
         listOf(
             listOf(
@@ -137,9 +137,34 @@ fun SettingsRoute(onBack: () -> Unit, navigate: (Route) -> Unit) {
                 SettingsEntry("push", Icons.Rounded.NotificationsActive, R.string.m3_push, R.string.m3_push_summary, MaterialShapes.SoftBurst) {
                     navigate(Route.SettingsPage(SettingsSection.PUSH))
                 },
-                SettingsEntry("notifications", Icons.Rounded.Notifications, R.string.m3_notifications, R.string.m3_notifications_summary, MaterialShapes.Sunny, legacy),
-                SettingsEntry("connection", Icons.Rounded.Lan, R.string.m3_connection, R.string.m3_connection_summary, MaterialShapes.Clover4Leaf, legacy),
-                SettingsEntry("all", Icons.Rounded.Tune, R.string.m3_all_settings, R.string.m3_all_settings_summary, MaterialShapes.Puffy, legacy),
+                SettingsEntry(
+                    "notifications",
+                    Icons.Rounded.Notifications,
+                    R.string.m3_notifications,
+                    R.string.m3_notifications_summary,
+                    MaterialShapes.Sunny,
+                    page(SettingsSection.NOTIFICATIONS),
+                ),
+                SettingsEntry(
+                    "availability",
+                    Icons.Rounded.Bedtime,
+                    R.string.m3_availability,
+                    R.string.m3_availability_summary,
+                    MaterialShapes.Arch,
+                    page(SettingsSection.AVAILABILITY),
+                ),
+            ),
+            listOf(
+                SettingsEntry("security", Icons.Rounded.Lock, R.string.m3_security, R.string.m3_security_summary, MaterialShapes.Puffy, page(SettingsSection.SECURITY)),
+                SettingsEntry(
+                    "connection",
+                    Icons.Rounded.Lan,
+                    R.string.m3_connection,
+                    R.string.m3_connection_summary,
+                    MaterialShapes.Clover4Leaf,
+                    page(SettingsSection.CONNECTION),
+                ),
+                SettingsEntry("backup", Icons.Rounded.Backup, R.string.m3_backup, R.string.m3_backup_summary, MaterialShapes.Slanted, page(SettingsSection.BACKUP)),
             ),
             listOf(
                 SettingsEntry("about", Icons.Rounded.Info, R.string.m3_about, R.string.m3_about_summary, MaterialShapes.Flower) {
@@ -213,9 +238,9 @@ internal fun <T> rememberPref(prefs: SharedPreferences, key: String, read: (Shar
 
 internal fun Context.boolDefault(res: Int) = resources.getBoolean(res)
 
-private data class SwitchPref(val key: String, val default: Int, val title: Int, val summary: Int)
+internal data class SwitchPref(val key: String, val default: Int, val title: Int, val summary: Int)
 
-private fun LazyListScope.switchGroup(prefs: SharedPreferences, items: List<SwitchPref>, onChanged: (String) -> Unit = {}) {
+internal fun LazyListScope.switchGroup(prefs: SharedPreferences, items: List<SwitchPref>, onChanged: (String) -> Unit = {}) {
     itemsIndexed(items, key = { _, p -> p.key }) { index, pref ->
         val context = LocalContext.current
         val checked = rememberPref(prefs, pref.key) { it.getBoolean(pref.key, context.boolDefault(pref.default)) }
@@ -232,10 +257,10 @@ private fun LazyListScope.switchGroup(prefs: SharedPreferences, items: List<Swit
     }
 }
 
-private data class Choice(val value: String, val label: String)
+internal data class Choice(val value: String, val label: String)
 
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     prefs: SharedPreferences,
     key: String,
     default: String,
@@ -243,6 +268,8 @@ private fun ChoiceRow(
     choices: List<Choice>,
     index: Int,
     count: Int,
+    summary: String? = null,
+    onChanged: (String) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     val current = rememberPref(prefs, key) { it.getString(key, default) ?: default }
@@ -250,7 +277,10 @@ private fun ChoiceRow(
         onClick = { open = true },
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = segmentedContainerColors(),
-        supportingContent = { Text(choices.firstOrNull { it.value == current }?.label ?: current) },
+        supportingContent = {
+            val label = choices.firstOrNull { it.value == current }?.label ?: current
+            Text(if (summary != null) "$label\n$summary" else label)
+        },
     ) { Text(title) }
     if (open) {
         AlertDialog(
@@ -263,6 +293,7 @@ private fun ChoiceRow(
                             onClick = {
                                 prefs.edit().putString(key, choice.value).apply()
                                 open = false
+                                onChanged(choice.value)
                             },
                             shapes = ListItemDefaults.segmentedShapes(i, choices.size),
                             colors = segmentedContainerColors(),
@@ -292,6 +323,9 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
             SettingsSection.CONNECTION -> R.string.m3_connection
             SettingsSection.CHATS -> R.string.m3_chats_settings
             SettingsSection.PUSH -> R.string.m3_push
+            SettingsSection.AVAILABILITY -> R.string.m3_availability
+            SettingsSection.SECURITY -> R.string.m3_security
+            SettingsSection.BACKUP -> R.string.m3_backup
         }
     val key =
         when (section) {
@@ -302,6 +336,9 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
             SettingsSection.CONNECTION -> "connection"
             SettingsSection.CHATS -> "chats"
             SettingsSection.PUSH -> "push"
+            SettingsSection.AVAILABILITY -> "availability"
+            SettingsSection.SECURITY -> "security"
+            SettingsSection.BACKUP -> "backup"
         }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -323,27 +360,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
         ) {
             when (section) {
                 SettingsSection.APPEARANCE -> appearance(context, prefs)
-                SettingsSection.PRIVACY ->
-                    switchGroup(
-                        prefs,
-                        listOf(
-                            SwitchPref(AppSettings.READ_RECEIPTS, R.bool.confirm_messages, R.string.pref_confirm_messages, R.string.pref_confirm_messages_summary),
-                            SwitchPref(AppSettings.SEND_CHAT_STATES, R.bool.chat_states, R.string.pref_chat_states, R.string.pref_chat_states_summary),
-                            SwitchPref(
-                                AppSettings.BROADCAST_LAST_ACTIVITY,
-                                R.bool.last_activity,
-                                R.string.pref_broadcast_last_activity,
-                                R.string.pref_broadcast_last_activity_summary,
-                            ),
-                            SwitchPref(AppSettings.ALLOW_SCREENSHOTS, R.bool.allow_screenshots, R.string.pref_allow_screenshots, R.string.pref_allow_screenshots_summary),
-                            SwitchPref(
-                                AppSettings.BLIND_TRUST_BEFORE_VERIFICATION,
-                                R.bool.btbv,
-                                R.string.pref_blind_trust_before_verification,
-                                R.string.pref_blind_trust_before_verification_summary,
-                            ),
-                        ),
-                    )
+                SettingsSection.PRIVACY -> privacy(prefs, service, context as? android.app.Activity)
                 SettingsSection.CHATS ->
                     switchGroup(
                         prefs,
@@ -359,17 +376,16 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
                             SwitchPref(AppSettings.SCROLL_TO_BOTTOM, R.bool.scroll_to_bottom, R.string.pref_scroll_to_bottom, R.string.pref_scroll_to_bottom_summary),
                         ),
                     )
-                SettingsSection.MEDIA -> media(context, prefs)
+                SettingsSection.MEDIA -> {
+                    media(context, prefs)
+                    mediaExtras(context, prefs)
+                }
                 SettingsSection.PUSH -> push(prefs, service, revision)
-                SettingsSection.NOTIFICATIONS, SettingsSection.CONNECTION ->
-                    item(key = "legacy") {
-                        SegmentedListItem(
-                            onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
-                            shapes = ListItemDefaults.segmentedShapes(0, 1),
-                            colors = segmentedContainerColors(),
-                            trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
-                        ) { Text(stringResource(R.string.m3_all_settings)) }
-                    }
+                SettingsSection.NOTIFICATIONS -> notifications(context, prefs, service)
+                SettingsSection.AVAILABILITY -> availability(prefs, service)
+                SettingsSection.SECURITY -> security(context, prefs, service)
+                SettingsSection.CONNECTION -> connection(context, prefs, service)
+                SettingsSection.BACKUP -> backup(context, prefs)
             }
         }
     }

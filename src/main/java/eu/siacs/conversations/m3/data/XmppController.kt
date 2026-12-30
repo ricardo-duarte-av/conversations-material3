@@ -634,10 +634,6 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         activity.startActivity(intent)
     }
 
-    fun openLegacySettings() {
-        activity.startActivity(android.content.Intent(activity, eu.siacs.conversations.ui.activity.SettingsActivity::class.java))
-    }
-
     fun openOmemoKeys(accountUuid: String, address: String) {
         val contact = contact(accountUuid, address) ?: return
         activity.switchToContactDetails(contact)

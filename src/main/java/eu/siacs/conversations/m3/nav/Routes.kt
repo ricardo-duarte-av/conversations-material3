@@ -36,4 +36,4 @@ sealed interface Route {
     data object About : Route
 }
 
-enum class SettingsSection { APPEARANCE, NOTIFICATIONS, PRIVACY, MEDIA, CONNECTION, CHATS, PUSH }
+enum class SettingsSection { APPEARANCE, NOTIFICATIONS, PRIVACY, MEDIA, CONNECTION, CHATS, PUSH, AVAILABILITY, SECURITY, BACKUP }

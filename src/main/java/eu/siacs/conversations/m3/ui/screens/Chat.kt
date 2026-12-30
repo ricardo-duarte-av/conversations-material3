@@ -444,6 +444,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
     }
     LaunchedEffect(reachedTop, rows.size) { if (reachedTop) callbacks.onLoadMore() }
     LaunchedEffect(rows.firstOrNull()?.key) { if (atBottom) listState.animateScrollToItem(0) }
+    val scrollAfterSend = eu.siacs.conversations.AppSettings(LocalContext.current).isScrollToBottom
 
     Scaffold(
         modifier = Modifier.containerTransform(SharedKeys.chatContainer(uuid), MaterialTheme.shapes.extraLarge),
@@ -490,7 +491,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
                         replyTo = null
                         spoiler = false
                         pickedMentions = emptyList()
-                        scope.launch { listState.animateScrollToItem(0) }
+                        if (scrollAfterSend) scope.launch { listState.animateScrollToItem(0) }
                     }
                 },
                 onCancelEdit = {
@@ -802,7 +803,7 @@ private fun MessageRow(
         return
     }
     val outgoing = message.outgoing
-    val showAvatar = isGroup && !outgoing
+    val showAvatar = isGroup && !outgoing && LocalThemePrefs.current.groupAvatars
     val highlight by animateColorAsState(
         if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
         MaterialTheme.motionScheme.slowEffectsSpec(),
@@ -879,6 +880,7 @@ private fun Bubble(
             message.retracted -> MaterialTheme.colorScheme.surfaceContainer
             message.kind == MessageKind.EMOJI && message.replyTo == null -> Color.Transparent
             failed -> MaterialTheme.colorScheme.errorContainer
+            outgoing && !LocalThemePrefs.current.colorfulBubbles -> MaterialTheme.colorScheme.secondaryContainer
             outgoing -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
@@ -887,6 +889,7 @@ private fun Bubble(
             message.retracted -> MaterialTheme.colorScheme.onSurfaceVariant
             failed -> MaterialTheme.colorScheme.onErrorContainer
             message.kind == MessageKind.EMOJI -> MaterialTheme.colorScheme.onSurface
+            outgoing && !LocalThemePrefs.current.colorfulBubbles -> MaterialTheme.colorScheme.onSecondaryContainer
             outgoing -> MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         }
@@ -953,10 +956,10 @@ private val urlRegex = Regex("""(https?://|xmpp:|geo:)[^\s<>"]+""", RegexOption.
 
 @Composable
 private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modifier, mentions: List<IntRange> = emptyList()) {
-    val linkColor = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-    val quoteColor = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    val mentionBackground = if (outgoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer
-    val mentionColor = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer
+    val linkColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val quoteColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val mentionBackground = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer
+    val mentionColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer
     val annotated =
         remember(body, linkColor, quoteColor, mentions) {
             buildAnnotatedString {
@@ -994,7 +997,7 @@ private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modif
                 }
             }
         }
-    Text(annotated, style = MaterialTheme.typography.bodyLarge, modifier = modifier)
+    Text(annotated, style = messageTextStyle(), modifier = modifier)
 }
 
 @Composable
@@ -1263,6 +1266,7 @@ private fun Composer(
     callbacks: ChatCallbacks,
 ) {
     var attachOpen by rememberSaveable { mutableStateOf(false) }
+    val enterIsSend = eu.siacs.conversations.AppSettings(LocalContext.current).isEnterSend
     val mentionQuery = remember(text) { Regex("""(?:^|\s)@([^\s@]*)$""").find(text)?.groupValues?.get(1) }
     val suggestions =
         remember(mentionQuery, mentionCandidates) {
@@ -1359,6 +1363,12 @@ private fun Composer(
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                     maxLines = 6,
+                    keyboardOptions =
+                        androidx.compose.foundation.text.KeyboardOptions(
+                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                            imeAction = if (enterIsSend) androidx.compose.ui.text.input.ImeAction.Send else androidx.compose.ui.text.input.ImeAction.Default,
+                        ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }),
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -1592,9 +1602,9 @@ private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modifi
 /** The quoted original at the top of a reply bubble; tap to jump to it. */
 @Composable
 private fun ReplyStrip(reply: ReplyPreview, outgoing: Boolean, onJumpTo: (String) -> Unit, modifier: Modifier = Modifier) {
-    val accent = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val accent = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
     val container =
-        if (outgoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest
+        if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest
     Row(
         modifier
             .widthIn(min = 160.dp)
@@ -1704,3 +1714,8 @@ private fun VoicelessBar(onRequest: () -> Unit) {
         }
     }
 }
+
+/** Message body text; the "Large font" setting bumps it to the title size. */
+@Composable
+private fun messageTextStyle(): androidx.compose.ui.text.TextStyle =
+    if (LocalThemePrefs.current.largeFont) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal) else MaterialTheme.typography.bodyLarge
