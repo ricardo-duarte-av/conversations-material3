@@ -2592,6 +2592,11 @@ public class XmppConnection implements Runnable {
         tagWriter.writeTag(stream, flush);
     }
 
+    /** The service that owns this connection; used to refresh the UI after async work. */
+    public XmppConnectionService getXmppConnectionService() {
+        return mXmppConnectionService;
+    }
+
     private static String createNewResource() {
         return String.format("%s.%s", BuildConfig.APP_NAME, CryptoHelper.random(3));
     }

@@ -80,6 +80,7 @@ public class PushManagementService {
                     @Override
                     public void onSuccess(Void result) {
                         connection.getManager(PushNotificationManager.class).setLastError(null);
+                        connection.getXmppConnectionService().updateAccountUi();
                         Log.d(
                                 Config.LOGTAG,
                                 account.getJid().asBareJid() + ": successfully enabled push");
@@ -94,6 +95,7 @@ public class PushManagementService {
                                         Strings.isNullOrEmpty(t.getMessage())
                                                 ? t.getClass().getSimpleName()
                                                 : t.getMessage());
+                        connection.getXmppConnectionService().updateAccountUi();
                     }
                 },
                 MoreExecutors.directExecutor());
