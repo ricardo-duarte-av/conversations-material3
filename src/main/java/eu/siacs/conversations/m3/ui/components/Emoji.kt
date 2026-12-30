@@ -2,7 +2,14 @@ package eu.siacs.conversations.m3.ui.components
 
 import android.content.Context
 import android.graphics.Paint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +57,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One Unicode emoji with its group and the words a search matches. */
-data class UnicodeEmoji(val emoji: String, val group: Int, val name: String, val terms: List<String>)
+data class UnicodeEmoji(val emoji: String, val group: Int, val name: String, val terms: List<String>, val skins: List<String> = emptyList())
 
 /** The bundled emoji list (emojibase, MIT), minus any the device font cannot draw. */
 object EmojiCatalog {
@@ -76,7 +82,7 @@ object EmojiCatalog {
                 val char = e.getString(0)
                 val group = e.optInt(1)
                 if (groups.getOrNull(group) == COMPONENTS_GROUP || !paint.hasGlyph(char)) return@mapNotNull null
-                UnicodeEmoji(char, group, e.getString(2), e.strings(3) + e.strings(4))
+                UnicodeEmoji(char, group, e.getString(2), e.strings(3) + e.strings(4), e.strings(5).filter(paint::hasGlyph))
             }
         return Catalog(groups, emoji)
     }
@@ -147,7 +153,7 @@ fun EmojiPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 private sealed interface GridEntry {
     data class Header(val title: String, val section: Int) : GridEntry
 
-    data class Item(val emoji: String, val section: Int) : GridEntry
+    data class Item(val emoji: String, val section: Int, val skins: List<String> = emptyList()) : GridEntry
 }
 
 @Composable
@@ -169,7 +175,7 @@ private fun EmojiGrid(catalog: EmojiCatalog.Catalog, recents: List<String>, quer
             if (query.isNotEmpty()) {
                 catalog.emoji
                     .filter { e -> e.name.contains(query) || e.terms.any { it.contains(query) } }
-                    .map<UnicodeEmoji, GridEntry> { GridEntry.Item(it.emoji, 0) }
+                    .map<UnicodeEmoji, GridEntry> { GridEntry.Item(it.emoji, 0, it.skins) }
             } else {
                 buildList<GridEntry> {
                     add(GridEntry.Header(recentTitle, 0))
@@ -180,7 +186,7 @@ private fun EmojiGrid(catalog: EmojiCatalog.Catalog, recents: List<String>, quer
                         if (members.isNotEmpty()) {
                             section++
                             add(GridEntry.Header(name.replaceFirstChar { it.uppercase() }, section))
-                            members.forEach { add(GridEntry.Item(it.emoji, section)) }
+                            members.forEach { add(GridEntry.Item(it.emoji, section, it.skins)) }
                         }
                     }
                 }
@@ -230,15 +236,52 @@ private fun EmojiGrid(catalog: EmojiCatalog.Catalog, recents: List<String>, quer
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp),
                     )
-                is GridEntry.Item ->
-                    Surface(
-                        onClick = { onPick(entry.emoji) },
-                        shape = CircleShape,
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                        modifier = Modifier.aspectRatio(1f),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) { Text(entry.emoji, fontSize = 28.sp) }
-                    }
+                is GridEntry.Item -> EmojiCell(entry, onPick)
+            }
+        }
+    }
+}
+
+/** One emoji in the grid; a long press offers its skin-tone variants, when it has any. */
+@Composable
+private fun EmojiCell(entry: GridEntry.Item, onPick: (String) -> Unit) {
+    var skinsOpen by remember { mutableStateOf(false) }
+    Box(
+        Modifier.aspectRatio(1f)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = { onPick(entry.emoji) },
+                onLongClick = if (entry.skins.isNotEmpty()) ({ skinsOpen = true }) else null,
+                onLongClickLabel = if (entry.skins.isNotEmpty()) stringResource(R.string.m3_skin_tones) else null,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(entry.emoji, fontSize = 28.sp)
+        if (entry.skins.isNotEmpty()) {
+            // A small corner mark tells there are variants behind a long press.
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(5.dp)
+                    .background(MaterialTheme.colorScheme.outline, CircleShape),
+            )
+        }
+        DropdownMenu(
+            expanded = skinsOpen,
+            onDismissRequest = { skinsOpen = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                (listOf(entry.emoji) + entry.skins).forEach { variant ->
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable {
+                            skinsOpen = false
+                            onPick(variant)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(variant, fontSize = 28.sp) }
+                }
             }
         }
     }

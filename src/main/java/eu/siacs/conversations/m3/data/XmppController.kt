@@ -547,4 +547,39 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
             },
         )
     }
+
+    /** Copies a received image or video into the shared Pictures / Movies collection. */
+    fun saveToGallery(file: java.io.File, mime: String?) {
+        val save = {
+            val ok =
+                runCatching {
+                    val video = mime?.startsWith("video/") == true
+                    val values =
+                        android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime ?: "image/jpeg")
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                val dir = if (video) android.os.Environment.DIRECTORY_MOVIES else android.os.Environment.DIRECTORY_PICTURES
+                                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "$dir/Conversations")
+                            }
+                        }
+                    val collection =
+                        if (video) {
+                            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        } else {
+                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        }
+                    val resolver = activity.contentResolver
+                    val target = resolver.insert(collection, values) ?: error("insert failed")
+                    resolver.openOutputStream(target)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                        ?: error("open failed")
+                }.isSuccess
+            toast(if (ok) R.string.m3_saved_to_gallery else R.string.m3_save_failed)
+        }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            activity.withPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { save() }
+        } else {
+            save()
+        }
+    }
 }

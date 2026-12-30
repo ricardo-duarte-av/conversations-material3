@@ -169,4 +169,11 @@
     <string name="m3_search_emoji">Search emoji</string>
     <string name="m3_recent">Recently used</string>
     <string name="m3_full_screen">Full screen</string>
+    <string name="m3_back">Back</string>
+    <string name="m3_rotate_left">Rotate left</string>
+    <string name="m3_rotate_right">Rotate right</string>
+    <string name="m3_reset_zoom">Reset zoom</string>
+    <string name="m3_saved_to_gallery">Saved to your gallery</string>
+    <string name="m3_save_failed">Could not save the file</string>
+    <string name="m3_skin_tones">Skin tones</string>
 </resources>

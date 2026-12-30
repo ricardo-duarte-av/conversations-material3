@@ -2,6 +2,24 @@ package eu.siacs.conversations.m3.ui.screens
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.RotateLeft
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ZoomOutMap
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -17,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -29,8 +46,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +64,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -57,7 +71,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import eu.siacs.conversations.R
 import eu.siacs.conversations.m3.data.XmppController
-import eu.siacs.conversations.m3.ui.components.BackButton
 import kotlinx.coroutines.delay
 import java.io.File
 import androidx.media3.ui.compose.material3.Player as PlayerView
@@ -66,6 +79,7 @@ private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 private const val PROGRESS_TICK_MS = 200L
 private const val CONTROLS_TIMEOUT_MS = 1000L
+private const val QUARTER_TURN = 90f
 
 /** Full-screen built-in viewer for images, videos and audio received in a chat. */
 @Composable
@@ -77,74 +91,142 @@ fun MediaViewerRoute(uuid: String, messageUuid: String, controller: XmppControll
     }
     val (file, mime) = media
     var chrome by remember { mutableStateOf(true) }
+    // Bumped on every interaction with the controls so the hide timer starts over.
+    var touches by remember { mutableIntStateOf(0) }
     val video = mime?.startsWith("video/") == true || mime?.startsWith("audio/") == true
-    LaunchedEffect(chrome, video) {
-        if (chrome && video) {
+    LaunchedEffect(chrome, touches) {
+        if (chrome) {
             delay(CONTROLS_TIMEOUT_MS)
             chrome = false
         }
     }
+    ImmersiveSystemBars(hidden = !chrome)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (video) {
             VideoPlayer(file, showControls = chrome, onToggleControls = { chrome = !chrome })
+            AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
+                ViewerBackButton(onBack, Modifier.statusBarsPadding().padding(8.dp))
+            }
         } else {
-            ZoomableImage(file, onTap = { chrome = !chrome })
+            val state = remember(file) { ImageViewState() }
+            ZoomableImage(file, state, onTap = { chrome = !chrome })
+            AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
+                ViewerBackButton(onBack, Modifier.statusBarsPadding().padding(8.dp))
+            }
+            AnimatedVisibility(
+                chrome,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+            ) {
+                ImageToolbar(
+                    state = state,
+                    onInteract = { touches++ },
+                    onDownload = { controller.saveToGallery(file, mime) },
+                )
+            }
         }
-        AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            TopAppBar(
-                title = { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    IconButton(onClick = { controller.open(uuid, messageUuid) }) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.m3_open_with))
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Black.copy(alpha = 0.45f),
-                        titleContentColor = Color.White,
-                        navigationIconContentColor = Color.White,
-                        actionIconContentColor = Color.White,
-                    ),
-            )
+    }
+}
+
+/** Hides the status and navigation bars while [hidden]; swiping from an edge reveals them briefly. */
+@Composable
+private fun ImmersiveSystemBars(hidden: Boolean) {
+    val view = LocalView.current
+    val window = (view.context as? android.app.Activity)?.window ?: return
+    val insets = remember(window) { WindowCompat.getInsetsController(window, view) }
+    LaunchedEffect(hidden) {
+        insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hidden) insets.hide(WindowInsetsCompat.Type.systemBars()) else insets.show(WindowInsetsCompat.Type.systemBars())
+    }
+    DisposableEffect(insets) { onDispose { insets.show(WindowInsetsCompat.Type.systemBars()) } }
+}
+
+@Composable
+private fun ViewerBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalIconButton(
+        onClick = onBack,
+        shapes = IconButtonDefaults.shapes(),
+        colors =
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = Color.Black.copy(alpha = 0.5f),
+                contentColor = Color.White,
+            ),
+        modifier = modifier,
+    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.m3_back)) }
+}
+
+/** Zoom, pan and rotation of the image being viewed. */
+private class ImageViewState {
+    var scale by mutableFloatStateOf(1f)
+    var offset by mutableStateOf(Offset.Zero)
+    var rotation by mutableFloatStateOf(0f)
+
+    fun resetZoom() {
+        scale = 1f
+        offset = Offset.Zero
+    }
+}
+
+@Composable
+private fun ImageToolbar(state: ImageViewState, onInteract: () -> Unit, onDownload: () -> Unit) {
+    val act = { action: () -> Unit ->
+        { ->
+            onInteract()
+            action()
+        }
+    }
+    HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+    ) {
+        IconButton(onClick = act { state.rotation -= QUARTER_TURN }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.AutoMirrored.Rounded.RotateLeft, stringResource(R.string.m3_rotate_left))
+        }
+        IconButton(onClick = act { state.rotation += QUARTER_TURN }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.AutoMirrored.Rounded.RotateRight, stringResource(R.string.m3_rotate_right))
+        }
+        IconButton(
+            onClick = act { state.resetZoom() },
+            enabled = state.scale > 1f || state.offset != Offset.Zero,
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Rounded.ZoomOutMap, stringResource(R.string.m3_reset_zoom))
+        }
+        FilledIconButton(onClick = act(onDownload), shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Rounded.Download, stringResource(R.string.m3_download))
         }
     }
 }
 
 @Composable
-private fun ZoomableImage(file: File, onTap: () -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun ZoomableImage(file: File, state: ImageViewState, onTap: () -> Unit) {
     val transform =
         rememberTransformableState { zoom, pan, _ ->
-            scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
-            offset = if (scale > 1f) offset + pan * scale else Offset.Zero
+            state.scale = (state.scale * zoom).coerceIn(1f, MAX_ZOOM)
+            state.offset = if (state.scale > 1f) state.offset + pan * state.scale else Offset.Zero
         }
+    val scale by animateFloatAsState(state.scale, MaterialTheme.motionScheme.fastSpatialSpec(), label = "zoom")
+    val rotation by animateFloatAsState(state.rotation, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "rotation")
     AsyncImage(
         model = file,
         contentDescription = file.name,
         contentScale = ContentScale.Fit,
         modifier =
             Modifier.fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(state) {
                     detectTapGestures(
                         onTap = { onTap() },
-                        onDoubleTap = {
-                            if (scale > 1f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                            } else {
-                                scale = DOUBLE_TAP_ZOOM
-                            }
-                        },
+                        onDoubleTap = { if (state.scale > 1f) state.resetZoom() else state.scale = DOUBLE_TAP_ZOOM },
                     )
                 }
                 .transformable(transform)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
+                    translationX = state.offset.x
+                    translationY = state.offset.y
+                    rotationZ = rotation
                 },
     )
 }
