@@ -278,7 +278,7 @@
     <string name="m3_keys_trusted">Trusted</string>
     <string name="m3_keys_undecided">New device, not decided yet</string>
     <string name="m3_keys_untrusted">Not trusted, messages will not be encrypted for it</string>
-    <string name="m3_keys_undecided_text">There are new devices. Compare their fingerprints, or scan the contact's QR code, then decide which to trust.</string>
+    <string name="m3_keys_undecided_text">There are new devices. Compare their fingerprints, or scan the contact\'s QR code, then decide which to trust.</string>
     <string name="m3_keys_ox">OpenPGP for XMPP (OX)</string>
     <string name="m3_keys_ox_own">Your OpenPGP key</string>
     <string name="m3_keys_ox_pinned">Pinned key</string>
@@ -287,7 +287,7 @@
     <string name="m3_ox_check_summary">Compare the pinned key with the one the contact publishes</string>
     <string name="m3_ox_key_unchanged">The key has not changed</string>
     <string name="m3_ox_key_accepted">New key trusted</string>
-    <string name="m3_ox_key_unavailable">Could not fetch the contact's key</string>
+    <string name="m3_ox_key_unavailable">Could not fetch the contact\'s key</string>
     <string name="m3_ox_changed_title">OpenPGP key changed</string>
     <string name="m3_ox_changed_text">This contact now publishes a different key. That happens after a reinstall, but could also mean someone is impersonating them. Confirm with them before trusting it.</string>
     <string name="m3_ox_trust_new">Trust new key</string>
@@ -299,7 +299,7 @@
     <string name="m3_ox_backup_code">Backup code</string>
     <string name="m3_ox_backup_saved">I wrote it down</string>
     <string name="m3_ox_restore">Restore secret key</string>
-    <string name="m3_ox_restore_summary">Replace this device's key with the one backed up on your server</string>
+    <string name="m3_ox_restore_summary">Replace this device\'s key with the one backed up on your server</string>
     <string name="m3_ox_restore_text">Enter the 24 character backup code you were given when the backup was made.</string>
     <string name="m3_ox_restore_action">Restore</string>
     <string name="m3_ox_restored">Key restored and published</string>
