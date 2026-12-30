@@ -702,7 +702,7 @@ private fun MessageRow(
             if (message.reactions.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp).overlapAbove(10.dp).zIndex(1f),
+                    modifier = Modifier.padding(horizontal = 10.dp).overlapAbove(16.dp).zIndex(1f),
                 ) {
                     message.reactions.forEach { reaction ->
                         Surface(
