@@ -254,3 +254,19 @@ data class MediaEntry(
     val video: Boolean,
     val name: String,
 )
+
+/** One recipient of an OMEMO message whose devices need a trust decision. */
+data class TrustTarget(
+    val address: String,
+    val keys: List<DeviceKey>,
+    /** At least one device is trusted already, so a decision is optional. */
+    val hasTrusted: Boolean,
+)
+
+/** What has to be decided before an OMEMO message can go out (TrustKeysActivity in M3). */
+data class TrustPrompt(
+    val own: List<DeviceKey>,
+    val targets: List<TrustTarget>,
+    /** Device lists or bundles are still being fetched. */
+    val fetching: Boolean,
+)

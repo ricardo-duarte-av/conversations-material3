@@ -134,6 +134,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -320,6 +321,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
             if (ok && file != null) controller.attach(uuid, listOf(Uri.fromFile(file)), asImage = true)
         }
     var recordingVoice by remember { mutableStateOf(false) }
+    var resendSignal by remember { mutableStateOf(0) }
     val activity = context as? MainActivity
 
     val header = state.header
@@ -327,6 +329,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
     ChatScreen(
         uuid = uuid,
         focus = focus,
+        sendSignal = resendSignal,
         state = state,
         callbacks =
             ChatCallbacks(
@@ -398,6 +401,15 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                 },
             ),
     )
+    val trustFor by controller.trustRequests.collectAsState()
+    if (trustFor == uuid) {
+        TrustBeforeSendSheet(
+            uuid = uuid,
+            controller = controller,
+            onDone = { resendSignal++ },
+            onDismiss = { controller.trustRequests.value = null },
+        )
+    }
     if (recordingVoice) {
         VoiceRecorderSheet(
             onRecorded = { file -> controller.attach(uuid, listOf(Uri.fromFile(file)), asImage = false) },
@@ -408,7 +420,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
 }
 
 @Composable
-fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: String? = null) {
+fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: String? = null, sendSignal: Int = 0) {
     val header = state.header
     val context = LocalContext.current
     val today = stringResource(R.string.m3_today)
@@ -473,6 +485,25 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
     }
     LaunchedEffect(rows.firstOrNull()?.key) { if (atBottom) listState.animateScrollToItem(0) }
     val scrollAfterSend = eu.siacs.conversations.AppSettings(LocalContext.current).isScrollToBottom
+    val send = {
+        val text = draft.orEmpty()
+        val extras =
+            XmppController.OutgoingExtras(
+                replyToUuid = replyTo?.uuid,
+                spoiler = if (spoiler) "" else null,
+                mentions = mentionRanges(text, pickedMentions),
+            )
+        if (callbacks.onSend(text, extras)) {
+            draft = ""
+            editing = false
+            replyTo = null
+            spoiler = false
+            pickedMentions = emptyList()
+            if (scrollAfterSend) scope.launch { listState.animateScrollToItem(0) }
+        }
+    }
+    // the trust prompt was answered: send what was held back
+    LaunchedEffect(sendSignal) { if (sendSignal > 0) send() }
 
     Scaffold(
         modifier = Modifier.containerTransform(SharedKeys.chatContainer(uuid), MaterialTheme.shapes.extraLarge),
@@ -505,23 +536,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
                     draft = newText
                     pickedMentions = (pickedMentions + candidate).distinctBy { it.uri }
                 },
-                onSend = {
-                    val text = draft.orEmpty()
-                    val extras =
-                        XmppController.OutgoingExtras(
-                            replyToUuid = replyTo?.uuid,
-                            spoiler = if (spoiler) "" else null,
-                            mentions = mentionRanges(text, pickedMentions),
-                        )
-                    if (callbacks.onSend(text, extras)) {
-                        draft = ""
-                        editing = false
-                        replyTo = null
-                        spoiler = false
-                        pickedMentions = emptyList()
-                        if (scrollAfterSend) scope.launch { listState.animateScrollToItem(0) }
-                    }
-                },
+                onSend = send,
                 onCancelEdit = {
                     editing = false
                     draft = ""

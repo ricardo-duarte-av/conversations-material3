@@ -28,8 +28,6 @@ import eu.siacs.conversations.ui.BlockContactDialog
 import eu.siacs.conversations.ui.ConferenceDetailsActivity
 import eu.siacs.conversations.ui.EditAccountActivity
 import eu.siacs.conversations.ui.RtpSessionActivity
-import eu.siacs.conversations.ui.TrustKeysActivity
-import eu.siacs.conversations.ui.XmppActivity
 import eu.siacs.conversations.ui.util.PresenceSelector
 import eu.siacs.conversations.ui.util.ViewUtil
 import eu.siacs.conversations.utils.GeoHelper
@@ -181,14 +179,68 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         val downloading = axolotl.hasPendingKeyFetches(targets)
         if (undecidedOwn || undecidedContacts || pending || noTrusted || hasUnaccepted || downloading) {
             axolotl.createSessionsIfNeeded(conversation)
-            val intent = Intent(activity, TrustKeysActivity::class.java)
-            intent.putExtra("contacts", targets.map { it.toString() }.toTypedArray())
-            intent.putExtra(XmppActivity.EXTRA_ACCOUNT, conversation.account.jid.asBareJid().toString())
-            intent.putExtra("conversation", conversation.uuid)
-            activity.startActivity(intent)
+            trustRequests.value = conversation.uuid
             return true
         }
         return false
+    }
+
+    /** The conversation whose OMEMO trust prompt is open, if any. */
+    val trustRequests = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    private fun undecided(axolotl: eu.siacs.conversations.crypto.axolotl.AxolotlService, keys: Set<org.whispersystems.libsignal.IdentityKey>) =
+        keys.map { key ->
+            val fingerprint = eu.siacs.conversations.utils.CryptoHelper.bytesToHex(key.publicKey.serialize())
+            eu.siacs.conversations.m3.model.DeviceKey(
+                fingerprint = fingerprint,
+                pretty = KeysMapper.prettyOmemo(fingerprint),
+                trust = axolotl.getFingerprintTrust(fingerprint)?.let(KeysMapper::trustOf) ?: eu.siacs.conversations.m3.model.KeyTrust.UNDECIDED,
+                active = true,
+            )
+        }
+
+    /** Mirrors TrustKeysActivity: our undecided devices, and each recipient's undecided (or only) devices. */
+    fun trustPrompt(uuid: String): eu.siacs.conversations.m3.model.TrustPrompt? {
+        val conversation = conversation(uuid) ?: return null
+        val axolotl = conversation.account.axolotlService ?: return null
+        val targets = axolotl.getCryptoTargets(conversation)
+        val accepted = conversation.acceptedCryptoTargets
+        val ownKeys = axolotl.getKeysWithTrust(FingerprintStatus.createActiveUndecided())
+        val foreign =
+            targets.mapNotNull { jid ->
+                val hasTrusted = axolotl.getNumTrustedKeys(jid) > 0
+                val keys = axolotl.getKeysWithTrust(FingerprintStatus.createActiveUndecided(), jid).toMutableSet()
+                if (!hasTrusted && ownKeys.isEmpty()) keys.addAll(axolotl.getKeysWithTrust(FingerprintStatus.createActive(false), jid))
+                if (keys.isEmpty() && accepted.contains(jid) && hasTrusted) {
+                    null
+                } else {
+                    eu.siacs.conversations.m3.model.TrustTarget(jid.asBareJid().toString(), undecided(axolotl, keys), hasTrusted)
+                }
+            }
+        return eu.siacs.conversations.m3.model.TrustPrompt(
+            own = undecided(axolotl, ownKeys),
+            targets = foreign,
+            fetching = axolotl.hasPendingKeyFetches(targets),
+        )
+    }
+
+    /** Applies the trust decisions of the prompt and accepts its recipients. */
+    fun commitTrust(uuid: String, decisions: Map<String, Boolean>) {
+        val service = service ?: return
+        val conversation = conversation(uuid) ?: return
+        val axolotl = conversation.account.axolotlService ?: return
+        decisions.forEach { (fingerprint, trusted) -> axolotl.setFingerprintTrust(fingerprint, FingerprintStatus.createActive(trusted)) }
+        if (conversation.mode == Conversation.MODE_MULTI) {
+            conversation.setAcceptedCryptoTargets(
+                com.google.common.collect.ImmutableSet.builder<Jid>()
+                    .addAll(conversation.acceptedCryptoTargets)
+                    .addAll(axolotl.getCryptoTargets(conversation))
+                    .build(),
+            )
+            service.updateConversation(conversation)
+        }
+        trustRequests.value = null
+        bridge.invalidate()
     }
 
     fun saveDraft(uuid: String, text: String) {

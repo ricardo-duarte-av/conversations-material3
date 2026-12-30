@@ -323,4 +323,9 @@
     <string name="m3_recording_pause">Pause</string>
     <string name="m3_recording_resume">Resume</string>
     <string name="m3_recording_discard">Discard</string>
+    <string name="m3_trust_title">Trust new devices</string>
+    <string name="m3_trust_text">Your message will only be readable on the devices you trust. Compare fingerprints when you can.</string>
+    <string name="m3_trust_fetching">Fetching keys…</string>
+    <string name="m3_trust_done">Trust and send</string>
+    <string name="m3_trust_no_keys">No OMEMO keys found for this contact. Messages cannot be encrypted for them yet.</string>
 </resources>
