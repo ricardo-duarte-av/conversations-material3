@@ -451,7 +451,7 @@ private enum class CardField(val label: Int, val keyboard: KeyboardType, val mul
     PHONE(R.string.m3_phone, KeyboardType.Phone),
     URL(R.string.m3_website, KeyboardType.Uri),
     BIRTHDAY(R.string.m3_birthday, KeyboardType.Number),
-    NOTE(R.string.m3_about, KeyboardType.Text, multiline = true),
+    NOTE(R.string.m3_card_about, KeyboardType.Text, multiline = true),
 }
 
 private fun ProfileCard.get(field: CardField): String? =

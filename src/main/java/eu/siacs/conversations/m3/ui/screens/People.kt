@@ -760,5 +760,5 @@ private fun cardLines(card: eu.siacs.conversations.entities.ProfileCard): List<C
         card.phone?.let { CardLine(R.string.m3_phone, it, Icons.Rounded.Phone) },
         card.url?.let { CardLine(R.string.m3_website, it, Icons.Rounded.Language) },
         card.birthday?.let { CardLine(R.string.m3_birthday, it, Icons.Rounded.Cake) },
-        card.note?.let { CardLine(R.string.m3_about, it, Icons.Rounded.Info) },
+        card.note?.let { CardLine(R.string.m3_card_about, it, Icons.Rounded.Info) },
     )

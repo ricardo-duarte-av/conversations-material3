@@ -1,5 +1,8 @@
 package eu.siacs.conversations.m3.ui.screens
 
+import eu.siacs.conversations.m3.data.rememberService
+import eu.siacs.conversations.m3.data.rememberRevision
+import androidx.compose.material.icons.rounded.NotificationsActive
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -131,6 +134,9 @@ fun SettingsRoute(onBack: () -> Unit, navigate: (Route) -> Unit) {
                 },
             ),
             listOf(
+                SettingsEntry("push", Icons.Rounded.NotificationsActive, R.string.m3_push, R.string.m3_push_summary, MaterialShapes.SoftBurst) {
+                    navigate(Route.SettingsPage(SettingsSection.PUSH))
+                },
                 SettingsEntry("notifications", Icons.Rounded.Notifications, R.string.m3_notifications, R.string.m3_notifications_summary, MaterialShapes.Sunny, legacy),
                 SettingsEntry("connection", Icons.Rounded.Lan, R.string.m3_connection, R.string.m3_connection_summary, MaterialShapes.Clover4Leaf, legacy),
                 SettingsEntry("all", Icons.Rounded.Tune, R.string.m3_all_settings, R.string.m3_all_settings_summary, MaterialShapes.Puffy, legacy),
@@ -195,7 +201,7 @@ private fun rememberPrefs(): SharedPreferences {
 }
 
 @Composable
-private fun <T> rememberPref(prefs: SharedPreferences, key: String, read: (SharedPreferences) -> T): T {
+internal fun <T> rememberPref(prefs: SharedPreferences, key: String, read: (SharedPreferences) -> T): T {
     var value by remember(key) { mutableStateOf(read(prefs)) }
     DisposableEffect(prefs, key) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, changed -> if (changed == key) value = read(p) }
@@ -205,7 +211,7 @@ private fun <T> rememberPref(prefs: SharedPreferences, key: String, read: (Share
     return value
 }
 
-private fun Context.boolDefault(res: Int) = resources.getBoolean(res)
+internal fun Context.boolDefault(res: Int) = resources.getBoolean(res)
 
 private data class SwitchPref(val key: String, val default: Int, val title: Int, val summary: Int)
 
@@ -275,6 +281,8 @@ private fun ChoiceRow(
 fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = rememberPrefs()
+    val service by rememberService()
+    val revision by rememberRevision()
     val title =
         when (section) {
             SettingsSection.APPEARANCE -> R.string.m3_appearance
@@ -283,6 +291,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
             SettingsSection.MEDIA -> R.string.m3_media_settings
             SettingsSection.CONNECTION -> R.string.m3_connection
             SettingsSection.CHATS -> R.string.m3_chats_settings
+            SettingsSection.PUSH -> R.string.m3_push
         }
     val key =
         when (section) {
@@ -292,6 +301,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
             SettingsSection.MEDIA -> "media"
             SettingsSection.CONNECTION -> "connection"
             SettingsSection.CHATS -> "chats"
+            SettingsSection.PUSH -> "push"
         }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -350,6 +360,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
                         ),
                     )
                 SettingsSection.MEDIA -> media(context, prefs)
+                SettingsSection.PUSH -> push(prefs, service, revision)
                 SettingsSection.NOTIFICATIONS, SettingsSection.CONNECTION ->
                     item(key = "legacy") {
                         SegmentedListItem(

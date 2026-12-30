@@ -52,7 +52,7 @@ public class PushManagementService {
     }
 
     private Jid getAppServer() {
-        return Jid.of(context.getString(R.string.app_server));
+        return Jid.of(new AppSettings(context).getPushAppServer());
     }
 
     public void registerPushTokenOnServer(final Account account) {
@@ -79,6 +79,7 @@ public class PushManagementService {
                 new FutureCallback<>() {
                     @Override
                     public void onSuccess(Void result) {
+                        connection.getManager(PushNotificationManager.class).setLastError(null);
                         Log.d(
                                 Config.LOGTAG,
                                 account.getJid().asBareJid() + ": successfully enabled push");
@@ -87,6 +88,12 @@ public class PushManagementService {
                     @Override
                     public void onFailure(@NonNull Throwable t) {
                         Log.d(Config.LOGTAG, "could not register for push", t);
+                        connection
+                                .getManager(PushNotificationManager.class)
+                                .setLastError(
+                                        Strings.isNullOrEmpty(t.getMessage())
+                                                ? t.getClass().getSimpleName()
+                                                : t.getMessage());
                     }
                 },
                 MoreExecutors.directExecutor());
@@ -98,7 +105,7 @@ public class PushManagementService {
         final var handler = new RegistrationMessageHandler(Looper.getMainLooper());
         final var connection =
                 new RegistrationServiceConnection(
-                        context, context.getString(R.string.gcm_defaultSenderId), handler);
+                        context, new AppSettings(context).getPushSenderId(), handler);
         handler.endpointFuture.addListener(connection::unbind, MoreExecutors.directExecutor());
         try {
             if (context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {

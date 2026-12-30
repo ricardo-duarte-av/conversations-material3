@@ -160,6 +160,12 @@ android {
         def appName = "Conversations M3"
         resValue('string', 'app_name', appName)
         buildConfigField('String', 'APP_NAME', "\"${appName}\"")
+        // XEP-0357: optional defaults for a self-hosted p2 push app server and its FCM sender,
+        // from -Pm3PushAppServer / -Pm3PushSenderId or the M3_PUSH_* environment variables.
+        def pushAppServer = project.findProperty('m3PushAppServer') ?: System.getenv('M3_PUSH_APP_SERVER')
+        def pushSenderId = project.findProperty('m3PushSenderId') ?: System.getenv('M3_PUSH_SENDER_ID')
+        buildConfigField('String', 'M3_PUSH_APP_SERVER', pushAppServer ? "\"${pushAppServer}\"" : 'null')
+        buildConfigField('String', 'M3_PUSH_SENDER_ID', pushSenderId ? "\"${pushSenderId}\"" : 'null')
     }
 
     splits {

@@ -123,6 +123,21 @@ public class PushNotificationManager extends AbstractManager {
                 connection.sendIqPacket(iq), response -> null, MoreExecutors.directExecutor());
     }
 
+    /** The registration in use, or null when push is not enabled for this session. */
+    public synchronized Registration getCurrentRegistration() {
+        return currentRegistration;
+    }
+
+    private volatile String lastError;
+
+    public String getLastError() {
+        return lastError;
+    }
+
+    public void setLastError(final String error) {
+        this.lastError = error;
+    }
+
     public boolean hasFeature() {
         return getManager(DiscoManager.class).hasAccountFeature(Namespace.PUSH);
     }

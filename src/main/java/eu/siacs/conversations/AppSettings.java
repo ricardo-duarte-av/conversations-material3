@@ -78,6 +78,8 @@ public class AppSettings {
     public static final String USE_SHARED_STORAGE = "use_shared_storage";
     public static final String QUICK_ACTION = "quick_action_button";
     public static final String GOOGLE_PUSH = "google_push";
+    public static final String PUSH_APP_SERVER = "m3_push_app_server";
+    public static final String PUSH_SENDER_ID = "m3_push_sender_id";
 
     private static final String ACCEPT_INVITES_FROM_STRANGERS = "accept_invites_from_strangers";
     private static final String NOTIFICATIONS_FROM_STRANGERS = "notifications_from_strangers";
@@ -257,6 +259,28 @@ public class AppSettings {
 
     public boolean isGooglePush() {
         return getBooleanPreference(AppSettings.GOOGLE_PUSH, R.bool.google_push);
+    }
+
+    /** The XEP-0357 app server (a p2 instance) that relays FCM wake-ups. */
+    public String getPushAppServer() {
+        final var custom = PreferenceManager.getDefaultSharedPreferences(context).getString(PUSH_APP_SERVER, null);
+        if (!com.google.common.base.Strings.isNullOrEmpty(custom)) {
+            return custom.trim();
+        }
+        return BuildConfig.M3_PUSH_APP_SERVER != null
+                ? BuildConfig.M3_PUSH_APP_SERVER
+                : context.getString(R.string.app_server);
+    }
+
+    /** The FCM sender (Firebase project number) the app server sends with. */
+    public String getPushSenderId() {
+        final var custom = PreferenceManager.getDefaultSharedPreferences(context).getString(PUSH_SENDER_ID, null);
+        if (!com.google.common.base.Strings.isNullOrEmpty(custom)) {
+            return custom.trim();
+        }
+        return BuildConfig.M3_PUSH_SENDER_ID != null
+                ? BuildConfig.M3_PUSH_SENDER_ID
+                : context.getString(R.string.gcm_defaultSenderId);
     }
 
     public int getDesiredNightMode() {
