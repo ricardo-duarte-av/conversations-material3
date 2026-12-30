@@ -956,10 +956,11 @@ private val urlRegex = Regex("""(https?://|xmpp:|geo:)[^\s<>"]+""", RegexOption.
 
 @Composable
 private fun RichText(body: String, outgoing: Boolean, modifier: Modifier = Modifier, mentions: List<IntRange> = emptyList()) {
-    val linkColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-    val quoteColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    val mentionBackground = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer
-    val mentionColor = if (outgoing && LocalThemePrefs.current.colorfulBubbles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer
+    val filled = outgoing && LocalThemePrefs.current.colorfulBubbles
+    val linkColor = if (filled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val quoteColor = if (filled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val mentionBackground = if (filled) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer
+    val mentionColor = if (filled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer
     val annotated =
         remember(body, linkColor, quoteColor, mentions) {
             buildAnnotatedString {

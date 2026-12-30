@@ -189,10 +189,20 @@ internal fun LazyListScope.notifications(context: Context, prefs: SharedPreferen
         switchGroup(
             prefs,
             listOf(
-                SwitchPref(AppSettings.NOTIFICATION_HEADS_UP, R.bool.headsup_notifications, R.string.pref_headsup_notifications, R.string.pref_headsup_notifications_summary),
+                SwitchPref(
+                    AppSettings.NOTIFICATION_HEADS_UP,
+                    R.bool.headsup_notifications,
+                    R.string.pref_headsup_notifications,
+                    R.string.pref_headsup_notifications_summary,
+                ),
                 SwitchPref(AppSettings.NOTIFICATION_VIBRATE, R.bool.vibrate_on_notification, R.string.pref_vibrate, R.string.pref_vibrate_summary),
                 SwitchPref(AppSettings.NOTIFICATION_LED, R.bool.led, R.string.pref_led, R.string.pref_led_summary),
-                SwitchPref(AppSettings.KEEP_FOREGROUND_SERVICE, R.bool.enable_foreground_service, R.string.pref_keep_foreground_service, R.string.pref_keep_foreground_service_summary),
+                SwitchPref(
+                    AppSettings.KEEP_FOREGROUND_SERVICE,
+                    R.bool.enable_foreground_service,
+                    R.string.pref_keep_foreground_service,
+                    R.string.pref_keep_foreground_service_summary,
+                ),
             ),
         ) { key -> if (key == AppSettings.KEEP_FOREGROUND_SERVICE) service?.toggleForegroundService() }
     }
@@ -213,7 +223,12 @@ internal fun LazyListScope.notifications(context: Context, prefs: SharedPreferen
     switchGroup(
         prefs,
         listOf(
-            SwitchPref(KEY_NOTIFICATIONS_FROM_STRANGERS, R.bool.notifications_from_strangers, R.string.pref_notifications_from_strangers, R.string.pref_notifications_from_strangers_summary),
+            SwitchPref(
+                KEY_NOTIFICATIONS_FROM_STRANGERS,
+                R.bool.notifications_from_strangers,
+                R.string.pref_notifications_from_strangers,
+                R.string.pref_notifications_from_strangers_summary,
+            ),
         ),
     )
 
@@ -321,11 +336,39 @@ internal fun LazyListScope.availability(prefs: SharedPreferences, service: XmppC
     dependentSwitches(
         prefs,
         listOf(
-            DependentSwitch(SwitchPref(AppSettings.MANUALLY_CHANGE_PRESENCE, R.bool.manually_change_presence, R.string.pref_manually_change_presence, R.string.pref_manually_change_presence_summary)),
-            DependentSwitch(SwitchPref(AppSettings.AWAY_WHEN_SCREEN_IS_OFF, R.bool.away_when_screen_off, R.string.pref_away_when_screen_off, R.string.pref_away_when_screen_off_summary), manual),
-            DependentSwitch(SwitchPref(AppSettings.DND_SYNC_SYSTEM, R.bool.dnd_sync_system, R.string.pref_sync_system_dnd, R.string.pref_sync_system_dnd_summary), manual),
             DependentSwitch(
-                SwitchPref(AppSettings.DND_INCLUDE_SILENT_MODES, R.bool.dnd_include_silent_modes, R.string.pref_include_silent_modes, R.string.pref_include_silent_modes_summary),
+                SwitchPref(
+                    AppSettings.MANUALLY_CHANGE_PRESENCE,
+                    R.bool.manually_change_presence,
+                    R.string.pref_manually_change_presence,
+                    R.string.pref_manually_change_presence_summary,
+                ),
+            ),
+            DependentSwitch(
+                SwitchPref(
+                    AppSettings.AWAY_WHEN_SCREEN_IS_OFF,
+                    R.bool.away_when_screen_off,
+                    R.string.pref_away_when_screen_off,
+                    R.string.pref_away_when_screen_off_summary,
+                ),
+                manual,
+            ),
+            DependentSwitch(
+                SwitchPref(
+                    AppSettings.DND_SYNC_SYSTEM,
+                    R.bool.dnd_sync_system,
+                    R.string.pref_sync_system_dnd,
+                    R.string.pref_sync_system_dnd_summary,
+                ),
+                manual,
+            ),
+            DependentSwitch(
+                SwitchPref(
+                    AppSettings.DND_INCLUDE_SILENT_MODES,
+                    R.bool.dnd_include_silent_modes,
+                    R.string.pref_include_silent_modes,
+                    R.string.pref_include_silent_modes_summary,
+                ),
                 AppSettings.DND_SYNC_SYSTEM to R.bool.dnd_sync_system,
             ),
         ),
@@ -356,7 +399,12 @@ internal fun LazyListScope.privacy(prefs: SharedPreferences, service: XmppConnec
     switchGroup(
         prefs,
         listOf(
-            SwitchPref(KEY_ACCEPT_INVITES, R.bool.accept_invites_from_strangers, R.string.pref_accept_invites_from_strangers, R.string.pref_accept_invites_from_strangers_summary),
+            SwitchPref(
+                KEY_ACCEPT_INVITES,
+                R.bool.accept_invites_from_strangers,
+                R.string.pref_accept_invites_from_strangers,
+                R.string.pref_accept_invites_from_strangers_summary,
+            ),
             SwitchPref(AppSettings.USE_RELAYS, R.bool.use_relays, R.string.pref_use_relays, R.string.pref_use_relays_summary),
         ),
     )
@@ -399,14 +447,24 @@ internal fun LazyListScope.security(context: Context, prefs: SharedPreferences, 
     switchGroup(
         prefs,
         listOf(
-            SwitchPref(AppSettings.BLIND_TRUST_BEFORE_VERIFICATION, R.bool.btbv, R.string.pref_blind_trust_before_verification, R.string.pref_blind_trust_before_verification_summary),
+            SwitchPref(
+                AppSettings.BLIND_TRUST_BEFORE_VERIFICATION,
+                R.bool.btbv,
+                R.string.pref_blind_trust_before_verification,
+                R.string.pref_blind_trust_before_verification_summary,
+            ),
         ),
     )
     item(key = "s-server-label") { SectionLabel(stringResource(R.string.pref_category_server_connection)) }
     switchGroup(
         prefs,
         listOf(
-            SwitchPref(AppSettings.TRUST_SYSTEM_CA_STORE, R.bool.trust_system_ca_store, R.string.pref_title_trust_system_ca_store, R.string.pref_title_trust_system_ca_store_summary),
+            SwitchPref(
+                AppSettings.TRUST_SYSTEM_CA_STORE,
+                R.bool.trust_system_ca_store,
+                R.string.pref_title_trust_system_ca_store,
+                R.string.pref_title_trust_system_ca_store_summary,
+            ),
             SwitchPref(AppSettings.REQUIRE_TLS_V1_3, R.bool.require_tls_v1_3, R.string.strong_transport_security, R.string.require_tls_v1_3),
             SwitchPref(AppSettings.REQUIRE_CHANNEL_BINDING, R.bool.require_channel_binding, R.string.detect_mim, R.string.detect_mim_summary),
         ),
@@ -495,7 +553,12 @@ internal fun LazyListScope.connection(context: Context, prefs: SharedPreferences
     switchGroup(
         prefs,
         listOf(
-            SwitchPref(AppSettings.SHOW_CONNECTION_OPTIONS, R.bool.show_connection_options, R.string.pref_show_connection_options, R.string.pref_show_connection_options_summary),
+            SwitchPref(
+                AppSettings.SHOW_CONNECTION_OPTIONS,
+                R.bool.show_connection_options,
+                R.string.pref_show_connection_options,
+                R.string.pref_show_connection_options_summary,
+            ),
             SwitchPref(AppSettings.USE_TOR, R.bool.use_tor, R.string.pref_use_tor, R.string.pref_use_tor_summary),
         ),
     ) { key ->
@@ -508,7 +571,7 @@ internal fun LazyListScope.connection(context: Context, prefs: SharedPreferences
         if (!settings.isUseTor && !settings.isExtendedConnectionOptions && service != null) {
             // same as the legacy page: without these options, custom hosts would be unreachable to edit
             service.accounts.forEach { account ->
-                account.hostname = null
+                account.setHostname(null)
                 account.port = Resolver.XMPP_PORT_STARTTLS
                 service.databaseBackend.updateAccount(account)
             }
