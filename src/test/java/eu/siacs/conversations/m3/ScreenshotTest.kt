@@ -409,4 +409,19 @@ class ScreenshotTest(private val dark: Boolean) {
         snap("20_restore") {
             eu.siacs.conversations.m3.ui.screens.RestoreScreen(files = emptyList(), restoring = false, onBack = {}, onPick = {}, onOpenFile = {})
         }
+
+    @Test
+    fun share() =
+        snap("21_share") {
+            eu.siacs.conversations.m3.ui.screens.ShareScreen(
+                payload =
+                    eu.siacs.conversations.m3.model.SharePayload(
+                        uris = listOf(android.net.Uri.parse("content://media/1"), android.net.Uri.parse("content://media/2")),
+                    ),
+                targets = eu.siacs.conversations.m3.ui.screens.ShareTargets(chats = chats),
+                onBack = {},
+                onChat = {},
+                onContact = {},
+            )
+        }
 }

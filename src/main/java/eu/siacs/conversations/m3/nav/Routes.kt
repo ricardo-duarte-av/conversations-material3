@@ -59,6 +59,9 @@ sealed interface Route {
 
     /** Restore a Conversations backup file. */
     data object Restore : Route
+
+    /** Pick the conversation for something another app shared. */
+    data class Share(val payload: eu.siacs.conversations.m3.model.SharePayload) : Route
 }
 
 enum class SettingsSection { APPEARANCE, NOTIFICATIONS, PRIVACY, MEDIA, CONNECTION, CHATS, PUSH, AVAILABILITY, SECURITY, BACKUP }

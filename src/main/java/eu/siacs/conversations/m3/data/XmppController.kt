@@ -241,6 +241,26 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         bridge.invalidate()
     }
 
+    /** Files shared into a conversation, waiting for the user to confirm sending them. */
+    val pendingShare = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, eu.siacs.conversations.m3.model.SharePayload>?>(null)
+
+    /** Hands [payload] to conversation [uuid]: text becomes the draft, files are offered for sending. */
+    fun deliverShare(uuid: String, payload: eu.siacs.conversations.m3.model.SharePayload) {
+        val text = payload.text
+        if (!text.isNullOrBlank()) {
+            saveDraft(uuid, if (payload.asQuote) text.lines().joinToString("\n") { "> $it" } + "\n" else text)
+        }
+        if (payload.uris.isNotEmpty()) pendingShare.value = uuid to payload
+        bridge.invalidate()
+    }
+
+    /** Sends (or drops) the files waiting in [pendingShare]. */
+    fun confirmShare(send: Boolean) {
+        val (uuid, payload) = pendingShare.value ?: return
+        pendingShare.value = null
+        if (send) attach(uuid, payload.uris, asImage = true)
+    }
+
     fun saveDraft(uuid: String, text: String) {
         val conversation = conversation(uuid) ?: return
         if (conversation.setNextMessage(text)) {

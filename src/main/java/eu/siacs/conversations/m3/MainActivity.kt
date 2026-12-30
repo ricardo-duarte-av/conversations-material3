@@ -2,6 +2,7 @@ package eu.siacs.conversations.m3
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,11 +11,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import eu.siacs.conversations.AppSettings
 import eu.siacs.conversations.entities.Account
 import eu.siacs.conversations.m3.data.LocalXmppBridge
 import eu.siacs.conversations.m3.data.XmppBridge
 import eu.siacs.conversations.m3.data.XmppController
+import eu.siacs.conversations.m3.model.SharePayload
 import eu.siacs.conversations.m3.nav.AppNavigation
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.theme.ConversationsTheme
@@ -147,16 +150,62 @@ class MainActivity :
     private fun handlePendingIntent() {
         val intent = pendingIntent ?: return
         pendingIntent = null
-        val uuid = intent.getStringExtra(ConversationsActivity.EXTRA_CONVERSATION) ?: return
-        val conversation = xmppConnectionService?.findConversationByUuidReliable(uuid) ?: return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-        if (!text.isNullOrBlank()) controller.saveDraft(conversation.uuid, text)
+        val service = xmppConnectionService ?: return
+        if (service.accounts.isEmpty()) return
+        val share = sharePayload(intent)
+        val uuid = intent.getStringExtra(ConversationsActivity.EXTRA_CONVERSATION) ?: conversationFromAddress(intent)
+        val conversation = uuid?.let { service.findConversationByUuidReliable(it) }
+        if (conversation == null) {
+            // shared from the system sheet without a direct-share target: pick the conversation
+            if (share != null) {
+                backStack.removeAll { it is Route.Share || it == Route.Loading || it == Route.Welcome }
+                if (backStack.isEmpty()) backStack.add(Route.Chats)
+                backStack.add(Route.Share(share))
+            }
+            return
+        }
+        if (share != null) controller.deliverShare(conversation.uuid, share)
         val chat = Route.Chat(conversation.uuid)
         if (backStack.lastOrNull() != chat) {
-            backStack.removeAll { it is Route.Chat || it == Route.Loading || it == Route.Welcome }
+            backStack.removeAll { it is Route.Chat || it is Route.Share || it == Route.Loading || it == Route.Welcome }
             if (backStack.isEmpty()) backStack.add(Route.Chats)
             backStack.add(chat)
         }
+    }
+
+    /** A launcher or widget shortcut for a contact or group that has no conversation yet: `xmpp:address[?join]`. */
+    private fun conversationFromAddress(intent: Intent): String? {
+        val data = intent.data ?: return null
+        if (intent.action != Intent.ACTION_VIEW || data.scheme != "xmpp") return null
+        val accountJid = intent.getStringExtra("account") ?: return null
+        val account =
+            xmppConnectionService?.accounts?.firstOrNull { it.jid.asBareJid().toString() == accountJid } ?: return null
+        val part = data.schemeSpecificPart ?: return null
+        val address = part.substringBefore('?')
+        return if (part.substringAfter('?', "").split(';').contains("join")) {
+            controller.joinChannel(account.uuid, address)
+        } else {
+            controller.startChat(account.uuid, address)
+        }
+    }
+
+    /** Text or files shared by another app (forwarded by the share target), or null. */
+    private fun sharePayload(intent: Intent): SharePayload? {
+        val uris =
+            when (intent.action) {
+                Intent.ACTION_SEND ->
+                    listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+                Intent.ACTION_SEND_MULTIPLE ->
+                    IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                else -> emptyList()
+            }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        if (uris.isEmpty() && text == null) return null
+        return SharePayload(
+            text = text.takeIf { uris.isEmpty() },
+            uris = uris,
+            asQuote = intent.getBooleanExtra(ConversationsActivity.EXTRA_AS_QUOTE, false),
+        )
     }
 
     override fun refreshUiReal() {

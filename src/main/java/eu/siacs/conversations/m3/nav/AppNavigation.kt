@@ -232,6 +232,13 @@ private fun Screen(
         Route.Settings -> SettingsRoute(onBack = back, navigate = navigate)
         is Route.SettingsPage -> SettingsPageRoute(section = route.page, onBack = back, navigate = navigate)
         Route.Restore -> RestoreRoute(onBack = back, onRestored = {})
+        is Route.Share ->
+            ShareRoute(
+                payload = route.payload,
+                controller = controller,
+                onBack = back,
+                openChat = { uuid -> replaceTop(Route.Chat(uuid)) },
+            )
         Route.About -> AboutRoute(onBack = back)
     }
 }

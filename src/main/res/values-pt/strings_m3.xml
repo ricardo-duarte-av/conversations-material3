@@ -354,4 +354,18 @@
         <item quantity="one">%d mensagem</item>
         <item quantity="other">%d mensagens</item>
     </plurals>
+    <string name="m3_share_with">Partilhar com</string>
+    <string name="m3_share_to">Para %1$s</string>
+    <plurals name="m3_share_files">
+        <item quantity="one">%d ficheiro</item>
+        <item quantity="other">%d ficheiros</item>
+    </plurals>
+    <plurals name="m3_share_send_title">
+        <item quantity="one">Enviar %d ficheiro?</item>
+        <item quantity="other">Enviar %d ficheiros?</item>
+    </plurals>
+    <plurals name="m3_share_more">
+        <item quantity="one">e mais %d</item>
+        <item quantity="other">e mais %d</item>
+    </plurals>
 </resources>

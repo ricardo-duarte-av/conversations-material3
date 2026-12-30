@@ -1458,12 +1458,24 @@ public class NotificationService {
         final Person.Builder builder = new Person.Builder();
         if (contact != null) {
             builder.setName(contact.getDisplayName());
+            // same key as the contact's conversation shortcut (Persons API)
+            builder.setKey(ShortcutService.getShortcutId(contact));
             final Uri uri = contact.getSystemAccount();
             if (uri != null) {
                 builder.setUri(uri.toString());
             }
         } else {
             builder.setName(UIHelper.getMessageDisplayName(message));
+            final var sender =
+                    message.getTrueCounterpart() != null
+                            ? message.getTrueCounterpart().asBareJid()
+                            : message.getCounterpart();
+            if (sender != null) {
+                builder.setKey(
+                        message.getConversation().getAccount().getJid().asBareJid()
+                                + String.valueOf(ShortcutService.ID_SEPARATOR)
+                                + sender);
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             builder.setIcon(
@@ -1483,7 +1495,9 @@ public class NotificationService {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             final Conversation conversation = (Conversation) messages.get(0).getConversation();
             final Person.Builder meBuilder =
-                    new Person.Builder().setName(mXmppConnectionService.getString(R.string.me));
+                    new Person.Builder()
+                            .setName(mXmppConnectionService.getString(R.string.me))
+                            .setKey(conversation.getAccount().getJid().asBareJid().toString());
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 meBuilder.setIcon(
                         IconCompat.createWithBitmap(

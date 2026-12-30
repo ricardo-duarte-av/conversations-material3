@@ -421,6 +421,16 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
             onDismiss = { controller.trustRequests.value = null },
         )
     }
+    val shared by controller.pendingShare.collectAsState()
+    val sharedHere = shared?.takeIf { it.first == uuid }?.second
+    if (sharedHere != null) {
+        ShareConfirmDialog(
+            uris = sharedHere.uris,
+            title = state.header?.title.orEmpty(),
+            onSend = { controller.confirmShare(send = true) },
+            onDismiss = { controller.confirmShare(send = false) },
+        )
+    }
     if (recordingVoice) {
         VoiceRecorderSheet(
             onRecorded = { file -> controller.attach(uuid, listOf(Uri.fromFile(file)), asImage = false) },

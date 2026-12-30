@@ -9,22 +9,27 @@ import android.os.Build;
 import android.os.PersistableBundle;
 import android.util.Log;
 import androidx.annotation.NonNull;
+import androidx.core.app.Person;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import eu.siacs.conversations.Config;
 import eu.siacs.conversations.entities.Account;
 import eu.siacs.conversations.entities.Contact;
+import eu.siacs.conversations.entities.Conversation;
 import eu.siacs.conversations.entities.MucOptions;
 import eu.siacs.conversations.ui.ConversationsActivity;
 import eu.siacs.conversations.ui.StartConversationActivity;
 import eu.siacs.conversations.utils.ReplacingSerialSingleThreadExecutor;
 import eu.siacs.conversations.xmpp.Jid;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -60,6 +65,52 @@ public class ShortcutService {
         }
     }
 
+    /**
+     * Pushes the shortcut of a conversation the user just wrote in, so it ranks first in the share
+     * sheet, the launcher and the conversation widget (Android Conversations API). Groups get one
+     * too, not only contacts.
+     */
+    public void reportUsage(final Conversation conversation) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+            return;
+        }
+        replacingSerialSingleThreadExecutor.execute(
+                () -> {
+                    try {
+                        final ShortcutInfoCompat info;
+                        if (conversation.getMode() == Conversation.MODE_MULTI) {
+                            info = getShortcutInfo(conversation.getMucOptions());
+                        } else {
+                            final Contact contact = conversation.getContact();
+                            if (contact.isSelf()) {
+                                return;
+                            }
+                            info = getShortcutInfo(contact, conversation.getUuid());
+                        }
+                        ShortcutManagerCompat.pushDynamicShortcut(xmppConnectionService, info);
+                    } catch (final RuntimeException e) {
+                        Log.d(Config.LOGTAG, "unable to report shortcut usage", e);
+                    }
+                });
+    }
+
+    /** The most recently active group chats, which get a shortcut next to the frequent contacts. */
+    private List<Conversation> recentGroups(final int limit) {
+        final var groups = new ArrayList<Conversation>();
+        for (final Conversation conversation : xmppConnectionService.getConversations()) {
+            if (conversation.getMode() == Conversation.MODE_MULTI
+                    && conversation.getStatus() == Conversation.STATUS_AVAILABLE
+                    && conversation.getAccount().isEnabled()) {
+                groups.add(conversation);
+            }
+        }
+        groups.sort(
+                Comparator.comparingLong(
+                                (Conversation c) -> c.getLatestMessage().getTimeSent())
+                        .reversed());
+        return groups.size() > limit ? groups.subList(0, limit) : groups;
+    }
+
     @TargetApi(25)
     private void refreshImpl(final boolean forceUpdate) {
         final var frequentContacts = xmppConnectionService.databaseBackend.getFrequentContacts(30);
@@ -82,8 +133,13 @@ public class ShortcutService {
             }
         }
         final var contacts = contactBuilder.build();
+        final var groups = recentGroups(4);
         final var current = ShortcutManagerCompat.getDynamicShortcuts(xmppConnectionService);
-        boolean needsUpdate = forceUpdate || contactsChanged(contacts.values(), current);
+        boolean needsUpdate =
+                forceUpdate
+                        || current.size() != contacts.size() + groups.size()
+                        || contactsChanged(contacts.values(), current)
+                        || groupsChanged(groups, current);
         if (!needsUpdate) {
             Log.d(Config.LOGTAG, "skipping shortcut update");
             return;
@@ -94,6 +150,9 @@ public class ShortcutService {
             final var conversation = entry.getKey().conversation;
             final var shortcut = getShortcutInfo(contact, conversation);
             newDynamicShortcuts.add(shortcut);
+        }
+        for (final Conversation group : groups) {
+            newDynamicShortcuts.add(getShortcutInfo(group.getMucOptions()));
         }
         if (ShortcutManagerCompat.setDynamicShortcuts(
                 xmppConnectionService, newDynamicShortcuts.build())) {
@@ -113,7 +172,8 @@ public class ShortcutService {
         final ShortcutInfoCompat.Builder builder =
                 new ShortcutInfoCompat.Builder(xmppConnectionService, getShortcutId(contact))
                         .setShortLabel(contact.getDisplayName())
-                        .setIntent(getShortcutIntent(contact))
+                        .setIntent(getShortcutIntent(contact, conversation))
+                        .setPerson(person(contact))
                         .setIsConversation();
         builder.setIcon(xmppConnectionService.getAvatarService().getAdaptive(contact));
         if (conversation != null) {
@@ -126,7 +186,9 @@ public class ShortcutService {
         final ShortcutInfoCompat.Builder builder =
                 new ShortcutInfoCompat.Builder(xmppConnectionService, getShortcutId(mucOptions))
                         .setShortLabel(mucOptions.getConversation().getName())
-                        .setIntent(getShortcutIntent(mucOptions))
+                        .setIntent(
+                                getShortcutIntent(
+                                        mucOptions, mucOptions.getConversation().getUuid()))
                         .setIsConversation();
         builder.setIcon(xmppConnectionService.getAvatarService().getAdaptive(mucOptions));
         setConversation(builder, mucOptions.getConversation().getUuid());
@@ -148,7 +210,19 @@ public class ShortcutService {
                 return true;
             }
         }
-        return needles.size() != haystack.size();
+        return false;
+    }
+
+    private static boolean groupsChanged(
+            final List<Conversation> groups, final List<ShortcutInfoCompat> haystack) {
+        for (final Conversation group : groups) {
+            final var id = getShortcutId(group.getMucOptions());
+            if (Iterables.tryFind(haystack, si -> id.equals(si.getId())).isPresent()) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     @TargetApi(25)
@@ -164,7 +238,7 @@ public class ShortcutService {
         return false;
     }
 
-    private static String getShortcutId(final Contact contact) {
+    public static String getShortcutId(final Contact contact) {
         return Joiner.on(ID_SEPARATOR)
                 .join(
                         contact.getAccount().getJid().asBareJid().toString(),
@@ -176,6 +250,43 @@ public class ShortcutService {
         final Jid jid = mucOptions.getConversation().getAddress();
         return Joiner.on(ID_SEPARATOR)
                 .join(account.getJid().asBareJid().toString(), jid.asBareJid().toString());
+    }
+
+    /**
+     * The Persons API identity of a contact, shared by its conversation shortcut and the senders of
+     * its notifications, so the system treats them as the same person.
+     */
+    public static Person person(final Contact contact) {
+        final Person.Builder builder =
+                new Person.Builder()
+                        .setName(contact.getDisplayName())
+                        .setKey(getShortcutId(contact));
+        final Uri uri = contact.getSystemAccount();
+        if (uri != null) {
+            builder.setUri(uri.toString());
+        }
+        return builder.build();
+    }
+
+    private Intent getShortcutIntent(final MucOptions mucOptions, final String conversation) {
+        final Intent intent = getShortcutIntent(mucOptions);
+        return toMaterial3(intent, conversation);
+    }
+
+    private Intent getShortcutIntent(final Contact contact, final String conversation) {
+        return toMaterial3(getShortcutIntent(contact), conversation);
+    }
+
+    /**
+     * Launcher, share sheet and conversation widget shortcuts open the Material 3 chat directly;
+     * it resolves the xmpp: address itself when the conversation does not exist yet.
+     */
+    private Intent toMaterial3(final Intent intent, final String conversation) {
+        intent.setClass(xmppConnectionService, eu.siacs.conversations.m3.MainActivity.class);
+        if (conversation != null) {
+            intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation);
+        }
+        return intent;
     }
 
     private Intent getShortcutIntent(final MucOptions mucOptions) {

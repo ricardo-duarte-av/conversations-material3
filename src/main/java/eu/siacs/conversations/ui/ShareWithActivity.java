@@ -98,6 +98,9 @@ public class ShareWithActivity extends XmppActivity
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (forwardToMaterial3()) {
+            return;
+        }
 
         final ActivityShareWithBinding binding =
                 DataBindingUtil.setContentView(this, R.layout.activity_share_with);
@@ -126,6 +129,39 @@ public class ShareWithActivity extends XmppActivity
                 share(conversation);
             }
         }
+    }
+
+    /**
+     * The Material 3 UI handles shares itself: with a direct-share target it opens that chat,
+     * otherwise it shows its own conversation picker. This activity stays as the share target the
+     * system and the share-target shortcuts point at.
+     */
+    private boolean forwardToMaterial3() {
+        final Intent forward = new Intent(getIntent());
+        forward.setClass(this, eu.siacs.conversations.m3.MainActivity.class);
+        final var shortcutId = getIntent().getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID);
+        if (shortcutId != null) {
+            final var conversation = shortcutIdToConversation(shortcutId);
+            if (conversation != null) {
+                forward.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation);
+            }
+        }
+        forward.addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try {
+            startActivity(forward);
+        } catch (final SecurityException e) {
+            Toast.makeText(
+                            this,
+                            R.string.sharing_application_not_grant_permission,
+                            Toast.LENGTH_SHORT)
+                    .show();
+        }
+        finish();
+        overridePendingTransition(0, 0);
+        return true;
     }
 
     private String shortcutIdToConversation(final String shortcutId) {

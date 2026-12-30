@@ -40,6 +40,13 @@ data class ChatSummary(
 
 enum class Delivery { NONE, PENDING, SENT, RECEIVED, READ, FAILED }
 
+/** What another app shared with us: text becomes a draft, files wait for the user to confirm sending. */
+data class SharePayload(
+    val text: String? = null,
+    val uris: List<android.net.Uri> = emptyList(),
+    val asQuote: Boolean = false,
+)
+
 enum class MessageKind { TEXT, EMOJI, IMAGE, VIDEO, AUDIO, FILE, DOWNLOAD, LOCATION, INFO, STATUS, CALL, DATE }
 
 @Immutable

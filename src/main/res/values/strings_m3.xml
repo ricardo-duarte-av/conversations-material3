@@ -354,4 +354,18 @@
     <string name="m3_new_conversation">New conversation</string>
     <string name="m3_preview_incoming">Hey! 👋</string>
     <string name="m3_preview_outgoing">Looking expressive ✨</string>
+    <string name="m3_share_with">Share with</string>
+    <string name="m3_share_to">To %1$s</string>
+    <plurals name="m3_share_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="m3_share_send_title">
+        <item quantity="one">Send %d file?</item>
+        <item quantity="other">Send %d files?</item>
+    </plurals>
+    <plurals name="m3_share_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
 </resources>

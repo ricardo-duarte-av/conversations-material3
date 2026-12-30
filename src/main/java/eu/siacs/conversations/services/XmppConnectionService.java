@@ -1596,6 +1596,9 @@ public class XmppConnectionService extends Service {
             mNotificationService.updateErrorNotification();
         }
         final Conversation conversation = (Conversation) message.getConversation();
+        if (!resend) {
+            mShortcutService.reportUsage(conversation);
+        }
         account.getXmppConnection().getManager(ActivityManager.class).reset();
 
         if (QuickConversationsService.isQuicksy()
