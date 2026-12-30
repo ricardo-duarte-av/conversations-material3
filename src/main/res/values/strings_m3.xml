@@ -249,7 +249,7 @@
     <string name="m3_send_error_not_allowed">This kind of message is not allowed here.</string>
     <string name="m3_send_error_service_unavailable">The recipient or group did not accept the message. It may not exist or may refuse messages from you.</string>
     <string name="m3_send_error_not_found">The recipient or group could not be found.</string>
-    <string name="m3_send_error_remote_server">The recipient's server could not be reached.</string>
+    <string name="m3_send_error_remote_server">The recipient\'s server could not be reached.</string>
     <string name="m3_send_error_policy">The message was rejected by a server policy, such as spam or content rules.</string>
     <string name="m3_send_error_resource">The server is out of resources or rate-limiting you. Wait a little and try again.</string>
     <string name="m3_send_error_registration">The group requires you to register a nickname before posting.</string>
