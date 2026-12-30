@@ -175,3 +175,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().padding(PaddingValues(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)),
     )
 }
+
+/** Segmented list colors with a visible tonal container, so grouped rows read as expressive cards. */
+@Composable
+fun segmentedContainerColors() =
+    androidx.compose.material3.ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)

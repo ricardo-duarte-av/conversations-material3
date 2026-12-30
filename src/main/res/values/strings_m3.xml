@@ -152,4 +152,5 @@
     <string name="m3_status">Status</string>
     <string name="m3_server">Server</string>
     <string name="m3_own_fingerprint">Your OMEMO fingerprint</string>
+    <string name="m3_accounts_summary">Your XMPP addresses, status, devices</string>
 </resources>

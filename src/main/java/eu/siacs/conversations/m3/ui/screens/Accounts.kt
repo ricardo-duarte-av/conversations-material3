@@ -54,6 +54,7 @@ import eu.siacs.conversations.m3.data.rememberService
 import eu.siacs.conversations.m3.model.AccountItem
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.ui.SharedKeys
+import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.SectionLabel
@@ -119,6 +120,7 @@ fun AccountsScreen(
                 SegmentedListItem(
                     onClick = { onOpen(account.uuid) },
                     shapes = ListItemDefaults.segmentedShapes(index, accounts.size),
+                    colors = segmentedContainerColors(),
                     modifier = Modifier.containerTransform(SharedKeys.accountCard(account.uuid), MaterialTheme.shapes.extraLarge),
                     leadingContent = {
                         Avatar(
@@ -200,6 +202,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
                     checked = account.enabled,
                     onCheckedChange = { controller.setAccountEnabled(uuid, it) },
                     shapes = ListItemDefaults.segmentedShapes(0, 3),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(Icons.Rounded.PowerSettingsNew, null) },
                     trailingContent = { Switch(checked = account.enabled, onCheckedChange = null) },
                 ) { Text(stringResource(R.string.m3_enabled)) }
@@ -211,6 +214,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
                         controller.setAccountEnabled(uuid, true)
                     },
                     shapes = ListItemDefaults.segmentedShapes(1, 3),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(Icons.Rounded.Refresh, null) },
                 ) { Text(stringResource(R.string.m3_reconnect)) }
             }
@@ -218,6 +222,7 @@ fun AccountDetailRoute(uuid: String, controller: XmppController, onBack: () -> U
                 SegmentedListItem(
                     onClick = { controller.editAccountAdvanced(uuid) },
                     shapes = ListItemDefaults.segmentedShapes(2, 3),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(Icons.Rounded.Edit, null) },
                     supportingContent = { Text(stringResource(R.string.m3_advanced_settings_summary)) },
                 ) { Text(stringResource(R.string.m3_edit_account)) }

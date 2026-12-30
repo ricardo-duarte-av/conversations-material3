@@ -85,6 +85,7 @@ import eu.siacs.conversations.m3.model.ContactItem
 import eu.siacs.conversations.m3.model.ContactProfile
 import eu.siacs.conversations.m3.model.Presence
 import eu.siacs.conversations.m3.ui.SharedKeys
+import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.EmptyState
@@ -201,6 +202,7 @@ fun NewChatScreen(
                 SegmentedListItem(
                     onClick = { onContact(contact) },
                     shapes = ListItemDefaults.segmentedShapes(index, filtered.size),
+                    colors = segmentedContainerColors(),
                     leadingContent = {
                         Box {
                             Avatar(contact.avatar, contact.name, contact.avatarColor, size = 44.dp)
@@ -234,7 +236,7 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        colors = ListItemDefaults.segmentedColors(),
+        colors = segmentedContainerColors(),
         leadingContent = {
             Box(
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie6Sided.toShape()),
@@ -406,6 +408,7 @@ fun ProfileScreen(
                     SegmentedListItem(
                         onClick = onManageKeys,
                         shapes = ListItemDefaults.segmentedShapes(index, profile.fingerprints.size),
+                        colors = segmentedContainerColors(),
                         leadingContent = {
                             Icon(
                                 if (fingerprint.verified) Icons.Rounded.Verified else Icons.Rounded.Shield,
@@ -446,6 +449,7 @@ fun ProfileScreen(
                     SegmentedListItem(
                         onClick = action,
                         shapes = ListItemDefaults.segmentedShapes(index, rows.size),
+                        colors = segmentedContainerColors(),
                         leadingContent = {
                             Icon(icon, null, tint = if (label == R.string.m3_add_contact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                         },
@@ -564,6 +568,7 @@ fun GroupInfoRoute(uuid: String, controller: XmppController, onBack: () -> Unit)
             itemsIndexed(current.members, key = { i, m -> "m$i-" + m.address }) { index, member ->
                 SegmentedListItem(
                     shapes = ListItemDefaults.segmentedShapes(index, current.members.size),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Avatar(null, member.name, member.avatarColor, size = 40.dp) },
                     supportingContent = { Text(member.subtitle) },
                 ) { Text(member.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }

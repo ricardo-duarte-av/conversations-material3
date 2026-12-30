@@ -148,6 +148,7 @@ import eu.siacs.conversations.m3.model.MessageItem
 import eu.siacs.conversations.m3.model.MessageKind
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.ui.SharedKeys
+import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.containerTransform
@@ -1155,6 +1156,7 @@ private fun MessageActionsSheet(
                         onDismiss()
                     },
                     shapes = ListItemDefaults.segmentedShapes(index, actions.size),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(icon, null) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
                 ) { Text(stringResource(label)) }

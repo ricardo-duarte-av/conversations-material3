@@ -103,6 +103,7 @@ import eu.siacs.conversations.m3.model.ChatSummary
 import eu.siacs.conversations.m3.model.Delivery
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.ui.SharedKeys
+import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.Avatar
 import eu.siacs.conversations.m3.ui.components.EmptyState
 import eu.siacs.conversations.m3.ui.components.PresenceDot
@@ -486,7 +487,7 @@ private fun SwipeableChatRow(
             onClick = { onOpenChat(chat.uuid) },
             onLongClick = onLongClick,
             shapes = shapes,
-            colors = ListItemDefaults.segmentedColors(),
+            colors = segmentedContainerColors(),
             modifier = Modifier.containerTransform(SharedKeys.chatContainer(chat.uuid), shapes.shape),
             leadingContent = {
                 Box {
@@ -629,6 +630,7 @@ private fun ChatActionsSheet(
                         onDismiss()
                     },
                     shapes = ListItemDefaults.segmentedShapes(index, items.size),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(icon, null) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
                 ) {

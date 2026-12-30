@@ -82,6 +82,7 @@ import eu.siacs.conversations.m3.MainActivity
 import eu.siacs.conversations.m3.nav.Route
 import eu.siacs.conversations.m3.nav.SettingsSection
 import eu.siacs.conversations.m3.ui.SharedKeys
+import eu.siacs.conversations.m3.ui.components.segmentedContainerColors
 import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.MorphingBlob
 import eu.siacs.conversations.m3.ui.components.SectionLabel
@@ -111,7 +112,7 @@ fun SettingsRoute(onBack: () -> Unit, navigate: (Route) -> Unit) {
     val groups =
         listOf(
             listOf(
-                SettingsEntry("accounts", Icons.Rounded.AccountCircle, R.string.m3_accounts, R.string.m3_connection_summary, MaterialShapes.Circle) {
+                SettingsEntry("accounts", Icons.Rounded.AccountCircle, R.string.m3_accounts, R.string.m3_accounts_summary, MaterialShapes.Circle) {
                     navigate(Route.Accounts)
                 },
             ),
@@ -174,6 +175,7 @@ private fun SettingsScreen(groups: List<List<SettingsEntry>>, onBack: () -> Unit
                     SegmentedListItem(
                         onClick = entry.onClick,
                         shapes = ListItemDefaults.segmentedShapes(index, group.size),
+                        colors = segmentedContainerColors(),
                         modifier = Modifier.containerTransform(SharedKeys.settingsItem(entry.key), MaterialTheme.shapes.extraLarge),
                         leadingContent = { EntryIcon(entry.icon, entry.shape, container, content) },
                         supportingContent = { Text(stringResource(entry.summary)) },
@@ -218,6 +220,7 @@ private fun LazyListScope.switchGroup(prefs: SharedPreferences, items: List<Swit
                 onChanged(pref.key)
             },
             shapes = ListItemDefaults.segmentedShapes(index, items.size),
+            colors = segmentedContainerColors(),
             supportingContent = { Text(stringResource(pref.summary)) },
             trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         ) { Text(stringResource(pref.title)) }
@@ -241,6 +244,7 @@ private fun ChoiceRow(
     SegmentedListItem(
         onClick = { open = true },
         shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = segmentedContainerColors(),
         supportingContent = { Text(choices.firstOrNull { it.value == current }?.label ?: current) },
     ) { Text(title) }
     if (open) {
@@ -257,6 +261,7 @@ private fun ChoiceRow(
                                 open = false
                             },
                             shapes = ListItemDefaults.segmentedShapes(i, choices.size),
+                            colors = segmentedContainerColors(),
                             leadingContent = { RadioButton(selected = choice.value == current, onClick = null) },
                         ) { Text(choice.label) }
                         Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
@@ -352,6 +357,7 @@ fun SettingsPageRoute(section: SettingsSection, onBack: () -> Unit) {
                         SegmentedListItem(
                             onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
                             shapes = ListItemDefaults.segmentedShapes(0, 1),
+                            colors = segmentedContainerColors(),
                             trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                         ) { Text(stringResource(R.string.m3_all_settings)) }
                     }
@@ -553,6 +559,7 @@ fun AboutRoute(onBack: () -> Unit) {
                 SegmentedListItem(
                     onClick = { open(url) },
                     shapes = ListItemDefaults.segmentedShapes(index, links.size),
+                    colors = segmentedContainerColors(),
                     leadingContent = { Icon(icon, null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                 ) { Text(stringResource(label)) }
