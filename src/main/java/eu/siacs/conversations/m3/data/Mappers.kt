@@ -266,6 +266,34 @@ object Mappers {
         return status?.isVerified == true
     }
 
+    fun searchHit(context: Context, service: XmppConnectionService, message: Message): eu.siacs.conversations.m3.model.SearchHit {
+        val conversational = message.conversation
+        val conversation = service.findConversationByUuid(conversational.uuid)
+        val isGroup = conversational.mode == Conversational.MODE_MULTI
+        val outgoing = message.status != Message.STATUS_RECEIVED
+        val title =
+            conversation?.name?.toString()
+                ?: conversational.contact?.displayName
+                ?: conversational.address.asBareJid().toString()
+        return eu.siacs.conversations.m3.model.SearchHit(
+            conversationUuid = conversational.uuid,
+            messageUuid = message.uuid,
+            title = title,
+            sender =
+                when {
+                    outgoing -> context.getString(R.string.me)
+                    isGroup -> UIHelper.getMessageDisplayName(message)
+                    else -> null
+                },
+            body = message.body.orEmpty().replace('\n', ' '),
+            time = message.timeSent,
+            outgoing = outgoing,
+            isGroup = isGroup,
+            avatar = AvatarKey.OfConversation(conversational.uuid),
+            avatarColor = conversation?.avatarBackgroundColor ?: message.avatarBackgroundColor,
+        )
+    }
+
     fun messageItem(context: Context, service: XmppConnectionService, message: Message): MessageItem {
         val kind = kindOf(message)
         val isGroup = message.conversation.mode == Conversational.MODE_MULTI

@@ -29,7 +29,6 @@ import eu.siacs.conversations.ui.ConferenceDetailsActivity
 import eu.siacs.conversations.ui.EditAccountActivity
 import eu.siacs.conversations.ui.MediaBrowserActivity
 import eu.siacs.conversations.ui.RtpSessionActivity
-import eu.siacs.conversations.ui.SearchActivity
 import eu.siacs.conversations.ui.TrustKeysActivity
 import eu.siacs.conversations.ui.XmppActivity
 import eu.siacs.conversations.ui.util.PresenceSelector
@@ -621,17 +620,29 @@ class XmppController(private val activity: MainActivity, private val bridge: Xmp
         MediaBrowserActivity.launch(activity, conversation)
     }
 
-    fun openSearch(uuid: String) {
-        val intent = Intent(activity, SearchActivity::class.java)
-        intent.putExtra(SearchActivity.EXTRA_CONVERSATION_UUID, uuid)
-        activity.startActivity(intent)
-    }
-
     fun editAccountAdvanced(accountUuid: String) {
         val account = account(accountUuid) ?: return
         val intent = Intent(activity, EditAccountActivity::class.java)
         intent.putExtra("jid", account.jid.asBareJid().toString())
         activity.startActivity(intent)
+    }
+
+    // ---- search ------------------------------------------------------------------------------
+
+    /** Full text search over stored messages, everywhere or in one conversation. */
+    suspend fun searchMessages(query: String, conversationUuid: String? = null): List<eu.siacs.conversations.m3.model.SearchHit> {
+        val service = service ?: return emptyList()
+        val term = eu.siacs.conversations.utils.FtsUtils.parse(query)
+        if (term.isEmpty()) return emptyList()
+        val found =
+            kotlinx.coroutines.suspendCancellableCoroutine<List<eu.siacs.conversations.entities.Message>> { continuation ->
+                eu.siacs.conversations.services.MessageSearchTask.search(service, term, conversationUuid) { _, messages ->
+                    if (continuation.isActive) continuation.resumeWith(Result.success(messages))
+                }
+            }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            found.asReversed().map { Mappers.searchHit(activity, service, it) }
+        }
     }
 
     // ---- keys and trust ----------------------------------------------------------------------

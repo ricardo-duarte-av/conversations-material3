@@ -117,6 +117,7 @@ import eu.siacs.conversations.m3.ui.containerTransform
 import eu.siacs.conversations.m3.ui.sharedItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import eu.siacs.conversations.m3.ui.components.SectionLabel
 import kotlinx.coroutines.withContext
 
 enum class ChatFilter { ALL, UNREAD, GROUPS, PEOPLE }
@@ -158,6 +159,8 @@ fun ChatListRoute(controller: XmppController, navigate: (Route) -> Unit) {
         onTogglePin = controller::togglePinned,
         onMute = controller::mute,
         onReconnect = { uuid -> controller.setAccountEnabled(uuid, true) },
+        searchMessages = { query -> controller.searchMessages(query) },
+        onOpenMessage = { hit -> navigate(Route.Chat(hit.conversationUuid, hit.messageUuid)) },
     )
 }
 
@@ -172,6 +175,8 @@ fun ChatListScreen(
     onTogglePin: (String) -> Unit,
     onMute: (String, Long) -> Unit,
     onReconnect: (String) -> Unit,
+    searchMessages: suspend (String) -> List<eu.siacs.conversations.m3.model.SearchHit> = { emptyList() },
+    onOpenMessage: (eu.siacs.conversations.m3.model.SearchHit) -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(ChatFilter.ALL) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
@@ -242,6 +247,14 @@ fun ChatListScreen(
                             }
                         }
                     }
+                val messageHits by
+                    androidx.compose.runtime.produceState<List<eu.siacs.conversations.m3.model.SearchHit>>(emptyList(), query) {
+                        value = emptyList()
+                        if (query.length >= 2) {
+                            kotlinx.coroutines.delay(300)
+                            value = searchMessages(query)
+                        }
+                    }
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                     itemsIndexed(results, key = { _, chat -> "search-" + chat.uuid }) { _, chat ->
                         ListItem(
@@ -255,6 +268,22 @@ fun ChatListScreen(
                                     onOpenChat(chat.uuid)
                                 },
                         )
+                    }
+                    if (messageHits.isNotEmpty()) {
+                        item(key = "search-messages-label") { SectionLabel(stringResource(R.string.m3_search_messages_section)) }
+                        itemsIndexed(messageHits, key = { _, hit -> "hit-" + hit.messageUuid }) { index, hit ->
+                            SearchHitRow(
+                                hit,
+                                query,
+                                showTitle = true,
+                                index = index,
+                                count = messageHits.size,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            ) {
+                                scope.launch { searchBarState.animateToCollapsed() }
+                                onOpenMessage(hit)
+                            }
+                        }
                     }
                 }
             }

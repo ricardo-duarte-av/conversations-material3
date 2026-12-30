@@ -11,7 +11,11 @@ sealed interface Route {
 
     data object Chats : Route
 
-    data class Chat(val uuid: String) : Route
+    /** A conversation; [focus] is a message to scroll to and flash, e.g. a search hit. */
+    data class Chat(val uuid: String, val focus: String? = null) : Route
+
+    /** Message search, in one conversation or (null) everywhere. */
+    data class Search(val conversationUuid: String? = null) : Route
 
     data object NewChat : Route
 

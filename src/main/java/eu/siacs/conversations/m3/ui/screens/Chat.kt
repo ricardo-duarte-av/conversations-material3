@@ -275,7 +275,7 @@ data class ChatState(
 )
 
 @Composable
-fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navigate: (Route) -> Unit) {
+fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navigate: (Route) -> Unit, focus: String? = null) {
     val context = LocalContext.current
     val service by rememberService()
     val revision by rememberRevision()
@@ -331,6 +331,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
     AvatarTheme(LocalThemePrefs.current.avatarColors, header?.avatar, header?.avatarColor ?: 0) {
     ChatScreen(
         uuid = uuid,
+        focus = focus,
         state = state,
         callbacks =
             ChatCallbacks(
@@ -362,7 +363,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
                 },
                 onSetEncryption = { controller.setEncryption(uuid, it) },
                 onMute = { controller.mute(uuid, it) },
-                onSearch = { controller.openSearch(uuid) },
+                onSearch = { navigate(Route.Search(uuid)) },
                 onMedia = { controller.openMedia(uuid) },
                 onClearHistory = { controller.clearHistory(uuid) },
                 onLoadMore = {
@@ -406,7 +407,7 @@ fun ChatRoute(uuid: String, controller: XmppController, onBack: () -> Unit, navi
 }
 
 @Composable
-fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
+fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: String? = null) {
     val header = state.header
     val context = LocalContext.current
     val today = stringResource(R.string.m3_today)
@@ -449,6 +450,26 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks) {
         }
     }
     LaunchedEffect(reachedTop, rows.size) { if (reachedTop) callbacks.onLoadMore() }
+    // a message opened from search: page back until it is loaded, then scroll to it and flash it
+    var focusPending by remember(focus) { mutableStateOf(focus) }
+    var focusAttempts by remember(focus) { mutableStateOf(0) }
+    LaunchedEffect(focusPending, rows.size, state.loaded) {
+        val target = focusPending ?: return@LaunchedEffect
+        if (!state.loaded) return@LaunchedEffect
+        val index = rows.indexOfFirst { it is TimelineRow.Bubble && it.message.uuid == target }
+        when {
+            index >= 0 -> {
+                listState.scrollToItem(index)
+                highlighted = target
+                focusPending = null
+            }
+            focusAttempts < FOCUS_MAX_PAGES -> {
+                focusAttempts++
+                callbacks.onLoadMore()
+            }
+            else -> focusPending = null
+        }
+    }
     LaunchedEffect(rows.firstOrNull()?.key) { if (atBottom) listState.animateScrollToItem(0) }
     val scrollAfterSend = eu.siacs.conversations.AppSettings(LocalContext.current).isScrollToBottom
 
@@ -1546,6 +1567,7 @@ private fun MessageActionsSheet(
 }
 
 private const val HIGHLIGHT_MS = 1600L
+private const val FOCUS_MAX_PAGES = 30
 private const val BLURHASH_SIZE = 32
 private const val MAX_SUGGESTIONS = 5
 private val ReplyThreshold = 72.dp

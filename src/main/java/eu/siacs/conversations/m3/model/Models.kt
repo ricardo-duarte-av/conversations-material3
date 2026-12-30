@@ -228,3 +228,17 @@ data class KeysState(
     /** OX: the new fingerprint a contact switched to, until accepted. */
     val oxChanged: String?,
 )
+
+/** One message found by full text search. */
+data class SearchHit(
+    val conversationUuid: String,
+    val messageUuid: String,
+    val title: String,
+    val sender: String?,
+    val body: String,
+    val time: Long,
+    val outgoing: Boolean,
+    val isGroup: Boolean,
+    val avatar: AvatarKey,
+    val avatarColor: Int,
+)

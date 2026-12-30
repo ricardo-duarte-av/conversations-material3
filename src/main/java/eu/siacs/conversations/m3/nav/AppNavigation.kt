@@ -41,6 +41,7 @@ import eu.siacs.conversations.m3.ui.LocalSharedTransitionScope
 import eu.siacs.conversations.m3.ui.screens.AboutRoute
 import eu.siacs.conversations.m3.ui.screens.AccountDetailRoute
 import eu.siacs.conversations.m3.ui.screens.KeysRoute
+import eu.siacs.conversations.m3.ui.screens.SearchRoute
 import eu.siacs.conversations.m3.ui.screens.AccountsRoute
 import eu.siacs.conversations.m3.ui.screens.GroupCallRoute
 import eu.siacs.conversations.m3.ui.screens.ChatListRoute
@@ -97,6 +98,13 @@ fun AppNavigation(
         backStack.clear()
         backStack.add(route)
     }
+    // a search hit: leave the search, and focus the message in its chat (reusing that chat if it is right below)
+    val openMessage: (String, String) -> Unit = { conversationUuid, messageUuid ->
+        if (backStack.lastOrNull() is Route.Search) backStack.removeAt(backStack.lastIndex)
+        val top = backStack.lastOrNull()
+        if (top is Route.Chat && top.uuid == conversationUuid) backStack.removeAt(backStack.lastIndex)
+        backStack.add(Route.Chat(conversationUuid, messageUuid))
+    }
     val containerMetadata =
         NavDisplay.transitionSpec { fadeThrough(effects) } +
             NavDisplay.popTransitionSpec { fadeThrough(effects) }
@@ -119,7 +127,7 @@ fun AppNavigation(
                             }
                         NavEntry(route, metadata = metadata) {
                             CompositionLocalProvider(LocalNavAnimatedScope provides LocalNavAnimatedContentScope.current) {
-                                Screen(route, controller, navigate, back, replaceTop, resetTo)
+                                Screen(route, controller, navigate, back, replaceTop, resetTo, openMessage)
                             }
                         }
                     },
@@ -141,6 +149,7 @@ private fun Screen(
     back: () -> Unit,
     replaceTop: (Route) -> Unit,
     resetTo: (Route) -> Unit,
+    openMessage: (String, String) -> Unit,
 ) {
     when (route) {
         Route.Loading -> LoadingScreen()
@@ -163,6 +172,14 @@ private fun Screen(
                 controller = controller,
                 onBack = back,
                 navigate = navigate,
+                focus = route.focus,
+            )
+        is Route.Search ->
+            SearchRoute(
+                conversationUuid = route.conversationUuid,
+                controller = controller,
+                onBack = back,
+                openMessage = openMessage,
             )
         Route.NewChat ->
             NewChatRoute(
