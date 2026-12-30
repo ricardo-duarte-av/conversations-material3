@@ -158,7 +158,8 @@ fun VoiceRecorderSheet(onRecorded: (File) -> Unit, onDismiss: () -> Unit) {
         }
     }
     val scale by animateFloatAsState(1f + level * 0.45f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "level")
-    val rotation by animateFloatAsState(if (paused) 0f else elapsed / 40f % 360f, label = "spin")
+    // a slow turn tied to the timer, so it holds still while paused
+    val rotation = elapsed / 40f % 360f
     val close = { send: Boolean ->
         if (!finished) {
             finished = true

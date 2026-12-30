@@ -167,7 +167,7 @@ fun RestoreRoute(onBack: () -> Unit, onRestored: () -> Unit) {
                             WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
                                 restoring = false
                                 toast(
-                                    when (ImportBackupWorker.Reason.valueOfOrGeneric(info.outputData.getString("reason"))) {
+                                    when (ImportBackupWorker.Reason.valueOfOrGeneric(info?.outputData?.getString("reason"))) {
                                         ImportBackupWorker.Reason.DECRYPTION_FAILED -> R.string.unable_to_decrypt_backup
                                         ImportBackupWorker.Reason.ACCOUNT_ALREADY_EXISTS -> R.string.account_already_setup
                                         else -> R.string.unable_to_restore_backup
