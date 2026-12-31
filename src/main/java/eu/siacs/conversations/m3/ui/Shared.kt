@@ -45,7 +45,13 @@ fun Modifier.containerTransform(key: String, shape: Shape = RectangleShape): Mod
     val animated = LocalNavAnimatedScope.current ?: return this
     return with(shared) {
         this@containerTransform.sharedBounds(
-            sharedContentState = rememberSharedContentState(key),
+            // a whole screen lives inside this container: during a back gesture Navigation 3 only moves the
+            // screen layers, which an overlay-rendered container ignores, so let it shrink towards its card instead
+            sharedContentState =
+                rememberSharedContentState(
+                    key,
+                    SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget),
+                ),
             animatedVisibilityScope = animated,
             enter = fadeIn(),
             exit = fadeOut(),
