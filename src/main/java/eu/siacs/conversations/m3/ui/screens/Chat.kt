@@ -31,6 +31,7 @@ import eu.siacs.conversations.m3.model.MentionCandidate
 import eu.siacs.conversations.m3.model.ReplyPreview
 import android.content.ClipData
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -527,6 +528,13 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
     }
     // the trust prompt was answered: send what was held back
     LaunchedEffect(sendSignal) { if (sendSignal > 0) send() }
+    val cancelEdit: () -> Unit = {
+        editing = false
+        draft = ""
+        callbacks.onCancelCorrection()
+    }
+    // back (and the back gesture) leaves the edit first, the chat only on the next back
+    BackHandler(enabled = editing, onBack = cancelEdit)
 
     Scaffold(
         modifier = Modifier.containerTransform(SharedKeys.chatContainer(uuid), MaterialTheme.shapes.extraLarge),
@@ -565,11 +573,7 @@ fun ChatScreen(uuid: String, state: ChatState, callbacks: ChatCallbacks, focus: 
                     pickedMentions = (pickedMentions + candidate).distinctBy { it.uri }
                 },
                 onSend = send,
-                onCancelEdit = {
-                    editing = false
-                    draft = ""
-                    callbacks.onCancelCorrection()
-                },
+                onCancelEdit = cancelEdit,
                 callbacks = callbacks,
             )
         },
