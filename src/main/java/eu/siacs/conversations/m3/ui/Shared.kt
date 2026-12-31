@@ -68,7 +68,13 @@ fun Modifier.sharedItem(key: String): Modifier {
     val animated = LocalNavAnimatedScope.current ?: return this
     return with(shared) {
         this@sharedItem.sharedElement(
-            sharedContentState = rememberSharedContentState(key),
+            // during a back gesture the element is drawn in the overlay, away from the screen layers Navigation 3
+            // moves: seek it towards where it lands (e.g. the avatar back into the chat header) with the gesture
+            sharedContentState =
+                rememberSharedContentState(
+                    key,
+                    SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget),
+                ),
             animatedVisibilityScope = animated,
             boundsTransform = { _, _ -> spring(dampingRatio = 0.8f, stiffness = 380f) },
         )
