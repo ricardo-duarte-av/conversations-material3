@@ -120,7 +120,6 @@ import eu.siacs.conversations.m3.ui.components.BackButton
 import eu.siacs.conversations.m3.ui.components.EmptyState
 import eu.siacs.conversations.m3.ui.components.PresenceDot
 import eu.siacs.conversations.m3.ui.components.SectionLabel
-import eu.siacs.conversations.m3.ui.containerTransform
 import eu.siacs.conversations.m3.ui.sharedItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -400,8 +399,7 @@ fun ProfileScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier =
-            Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                .containerTransform(SharedKeys.profileAvatar(profile.address), MaterialTheme.shapes.extraLarge),
+            Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

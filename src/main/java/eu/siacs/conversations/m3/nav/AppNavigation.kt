@@ -133,7 +133,12 @@ fun AppNavigation(
                     entryProvider = { route ->
                         val metadata =
                             when (route) {
-                                is Route.Chat, is Route.Profile, is Route.GroupInfo, is Route.AccountDetail -> containerMetadata
+                                // screens that grow out of a card (or carry an avatar from the chat header): fade
+                                // through, so the container transform alone moves them, both on back and while the
+                                // back gesture previews it
+                                is Route.Chat, is Route.Profile, is Route.GroupInfo, is Route.AccountDetail,
+                                is Route.SettingsPage, Route.About,
+                                -> containerMetadata
                                 else -> emptyMap()
                             }
                         NavEntry(route, metadata = metadata) {

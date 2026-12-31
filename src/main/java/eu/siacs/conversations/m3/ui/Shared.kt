@@ -26,8 +26,6 @@ object SharedKeys {
 
     fun chatTitle(uuid: String) = "chat-title-$uuid"
 
-    fun profileAvatar(address: String) = "profile-avatar-$address"
-
     fun fab(name: String) = "fab-$name"
 
     fun settingsItem(name: String) = "settings-$name"
